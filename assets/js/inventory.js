@@ -49,7 +49,19 @@
   const isPage = !!document.querySelector('[data-filters]');
 
   /* ---------- listing view (inventory page) ---------- */
-  let detail = null, current = null, busy = false, rendering = Promise.resolve();
+  let detail = null, current = null, rendering = Promise.resolve();
+  // Opens and closes run one after another, never overlapping, so a fast Back can't race the flight.
+  let queue = Promise.resolve();
+  const enqueue = fn => (queue = queue.then(fn).catch(() => {}));
+  // Freeze the page behind a car: no scrolling at all while a car page is open or flying back.
+  let lockY = 0;
+  const lock = on => {
+    const h = document.documentElement;
+    if (on && !h.classList.contains('detail-open')) lockY = scrollY;
+    h.classList.toggle('detail-open', on);
+  };
+  addEventListener('scroll', () => { if (document.documentElement.classList.contains('detail-open') && Math.abs(scrollY - lockY) > 0) scrollTo(0, lockY); }, { passive: true });
+  const requestClose = () => { if (history.state && history.state.car) history.back(); else { history.replaceState(null, '', location.pathname + location.search); enqueue(() => closeDetail()); } };
   function buildDetail() {
     detail = document.createElement('section');
     detail.className = 'detail'; detail.id = 'detail';
@@ -61,7 +73,7 @@
         <div class="d-panel" data-panel tabindex="-1"></div></div>`;
     document.body.appendChild(detail);
     detail.addEventListener('click', e => {
-      if (e.target.closest('[data-close]')) { if (history.state && history.state.car) history.back(); else { history.replaceState(null, '', location.pathname + location.search); closeDetail(); } return; }
+      if (e.target.closest('[data-close]')) { requestClose(); return; }
       const v = e.target.closest('[data-view]'), s = e.target.closest('[data-spin]'), ins = e.target.closest('[data-inside]');
       if (!v && !s && !ins) return;
       engine().then(async en => {
@@ -76,7 +88,7 @@
         }
       }).catch(() => {});
     });
-    addEventListener('keydown', e => { if (e.key === 'Escape' && current && !busy) detail.querySelector('[data-close]').click(); });
+    addEventListener('keydown', e => { if (e.key === 'Escape' && current) requestClose(); });
   }
   function setInside(on) {
     const views = detail.querySelector('.d-views'), b = detail.querySelector('[data-inside]');
@@ -100,11 +112,10 @@
   const cardFor = c => c && document.querySelector(`.car[data-id="${CSS.escape(c.id)}"]`);
 
   async function openDetail(c, fromBtn) {
-    if (!detail || busy) return;
-    busy = true;
-    document.documentElement.classList.add('detail-open');
-    if (current && current.id !== c.id) await closeDetail(true);
-    document.documentElement.classList.add('detail-open');
+    if (!detail || (current && current.id === c.id)) return;
+    lock(true);
+    if (current) await closeDetail(true);
+    lock(true);
     current = c;
     const mediaEl = fromBtn && fromBtn.querySelector('[data-media]');
     // Wait for the model (and card renders) so the flight starts from the real car.
@@ -115,7 +126,6 @@
     fillPanel(c, en && en.credit);
     const fb = detail.querySelector('[data-fallback]');
     fb.hidden = !!en; fb.innerHTML = en ? '' : (mediaEl ? mediaEl.innerHTML : '');
-    document.documentElement.classList.add('detail-open');
     detail.setAttribute('aria-hidden', 'false');
     detail.classList.remove('is-closing');
     detail.classList.add('is-open', 'is-entering');
@@ -131,7 +141,6 @@
       detail.classList.remove('is-entering');
     }
     detail.querySelector('[data-panel]').focus({ preventScroll: true });
-    busy = false;
   }
   async function closeDetail(swap) {
     if (!detail || !current) return;
@@ -145,7 +154,7 @@
     if (mediaEl) mediaEl.classList.remove('is-flying');
     detail.classList.remove('is-open', 'is-closing', 'is-entering');
     detail.setAttribute('aria-hidden', 'true');
-    document.documentElement.classList.remove('detail-open');
+    if (!swap) lock(false);
     if (!swap) btn && btn.focus({ preventScroll: true });
   }
 
@@ -205,20 +214,21 @@
     if (isPage) {
       buildDetail();
       document.addEventListener('click', e => {
-        const b = e.target.closest('.car[data-id]'); if (!b || busy) return;
+        const b = e.target.closest('.car[data-id]'); if (!b || current || document.documentElement.classList.contains('detail-open')) return;
         const c = cars.find(x => x.id === b.dataset.id); if (!c) return;
         history.pushState({ car: c.id }, '', '#' + encodeURIComponent(c.id));
-        openDetail(c, b);
+        lock(true);
+        enqueue(() => openDetail(c, b));
       });
-      addEventListener('popstate', () => {
+      addEventListener('popstate', () => enqueue(async () => {
         const id = decodeURIComponent(location.hash.slice(1)), c = cars.find(x => x.id === id);
-        if (c && (!current || current.id !== c.id)) openDetail(c, cardFor(c));
-        else if (!c && current) closeDetail();
-      });
+        if (c && (!current || current.id !== c.id)) await openDetail(c, cardFor(c));
+        else if (!c && current) await closeDetail();
+      }));
       render();
       makeRenders(cars);
       const first = cars.find(x => x.id === decodeURIComponent(location.hash.slice(1)));
-      if (first) openDetail(first, null);
+      if (first) enqueue(() => openDetail(first, null));
     } else {
       render();
       document.addEventListener('click', e => { const b = e.target.closest('.car[data-id]'); if (b) location.href = 'inventory.html#' + encodeURIComponent(b.dataset.id); });
