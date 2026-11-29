@@ -48,5 +48,5 @@ The owner texts a Telegram bot in plain English ("just got a 2017 X P100D black 
 - Bot: `supabase/functions/telegram-bot/index.ts`, deployed with JWT verification off (it checks Telegram's secret header itself).
 - Website: `assets/js/config.js` points at the project; until the first real car is listed the site keeps showing the samples from `data/inventory.json`.
 
-Secrets (Supabase > Edge Functions > Secrets): `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `OPENAI_API_KEY`, `ALLOWED_CHAT_IDS`, optional `OPENAI_MODEL` (default gpt-4.1) and `SITE_URL`.
+Secrets (Supabase > Edge Functions > Secrets): `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `OPENAI_API_KEY`, `ALLOWED_CHAT_IDS`, optional `OPENAI_MODEL` (default gpt-4.1), `OPENAI_REASONING` (default medium) and `SITE_URL`.
 Webhook (run once): `curl "https://api.telegram.org/bot<TOKEN>/setWebhook?url=https://fdkympgphxqxunhxsrhe.supabase.co/functions/v1/telegram-bot&secret_token=<WEBHOOK_SECRET>"`

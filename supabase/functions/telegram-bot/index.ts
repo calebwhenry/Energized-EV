@@ -11,6 +11,7 @@
 //   ALLOWED_CHAT_IDS          comma-separated Telegram chat ids allowed to use the bot (send /start to see yours)
 //   OPENAI_API_KEY            for reading the messages
 //   OPENAI_MODEL              optional, defaults to gpt-4.1
+//   OPENAI_REASONING          optional reasoning effort, defaults to medium
 //   SITE_URL                  optional, defaults to https://energized-ev.com (used for links in replies)
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase automatically.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
@@ -19,6 +20,7 @@ const env = (k: string) => Deno.env.get(k) ?? "";
 const TG = `https://api.telegram.org/bot${env("TELEGRAM_BOT_TOKEN")}`;
 const SITE = (env("SITE_URL") || "https://energized-ev.com").replace(/\/$/, "");
 const MODEL_ID = env("OPENAI_MODEL") || "gpt-4.1";
+const REASONING = env("OPENAI_REASONING") || "medium";
 const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
 
 // Factory colours; the website paints the 3D car with paint_hex.
@@ -91,64 +93,62 @@ If the message isn't about inventory, just answer briefly in reply and change no
 
 const TOOL = {
   type: "function",
-  function: {
-    name: "update_inventory",
-    description: "Cars to add to the website and changes to cars already listed.",
-    parameters: {
-      type: "object",
-      properties: {
-        reply: { type: "string" },
-        new_cars: {
-          type: "array",
-          items: {
-            type: "object",
-            properties: {
-              year: { type: "integer" }, model: { type: "string", enum: ["S", "X", "3", "Y"] }, trim: { type: "string" },
-              paint: { type: "string", enum: Object.keys(PAINTS) }, interior: { type: "string" }, miles: { type: "integer" },
-              price: { type: "integer" }, wheels: { type: "string" }, calipers: { type: "string" }, mcu: { type: "string", enum: ["MCU1", "MCU2"] },
-              autopilot: { type: "string" }, fsd: { type: "boolean" }, fusc: { type: "boolean" }, title: { type: "string" }, notes: { type: "string" },
-            },
-          },
-        },
-        updates: {
-          type: "array",
-          items: {
-            type: "object",
-            required: ["id"],
-            properties: {
-              id: { type: "string" }, status: { type: "string", enum: ["available", "pending", "sold", "hidden"] },
-              price: { type: "integer" }, miles: { type: "integer" }, paint: { type: "string", enum: Object.keys(PAINTS) },
-              interior: { type: "string" }, trim: { type: "string" }, year: { type: "integer" }, fsd: { type: "boolean" }, fusc: { type: "boolean" },
-              mcu: { type: "string", enum: ["MCU1", "MCU2"] }, notes: { type: "string" }, title: { type: "string" },
-            },
+  name: "update_inventory",
+  description: "Cars to add to the website and changes to cars already listed.",
+  strict: false,
+  parameters: {
+    type: "object",
+    properties: {
+      reply: { type: "string" },
+      new_cars: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            year: { type: "integer" }, model: { type: "string", enum: ["S", "X", "3", "Y"] }, trim: { type: "string" },
+            paint: { type: "string", enum: Object.keys(PAINTS) }, interior: { type: "string" }, miles: { type: "integer" },
+            price: { type: "integer" }, wheels: { type: "string" }, calipers: { type: "string" }, mcu: { type: "string", enum: ["MCU1", "MCU2"] },
+            autopilot: { type: "string" }, fsd: { type: "boolean" }, fusc: { type: "boolean" }, title: { type: "string" }, notes: { type: "string" },
           },
         },
       },
-      required: ["reply"],
+      updates: {
+        type: "array",
+        items: {
+          type: "object",
+          required: ["id"],
+          properties: {
+            id: { type: "string" }, status: { type: "string", enum: ["available", "pending", "sold", "hidden"] },
+            price: { type: "integer" }, miles: { type: "integer" }, paint: { type: "string", enum: Object.keys(PAINTS) },
+            interior: { type: "string" }, trim: { type: "string" }, year: { type: "integer" }, fsd: { type: "boolean" }, fusc: { type: "boolean" },
+            mcu: { type: "string", enum: ["MCU1", "MCU2"] }, notes: { type: "string" }, title: { type: "string" },
+          },
+        },
+      },
     },
+    required: ["reply"],
   },
 };
 
 async function interpret(text: string, inv: unknown[]) {
-  const r = await fetch("https://api.openai.com/v1/chat/completions", {
+  // Responses API: needed for function tools together with reasoning effort on newer models.
+  const r = await fetch("https://api.openai.com/v1/responses", {
     method: "POST",
     headers: { authorization: `Bearer ${env("OPENAI_API_KEY")}`, "content-type": "application/json" },
     body: JSON.stringify({
       model: MODEL_ID,
-      temperature: 0,
+      reasoning: { effort: REASONING },
+      instructions: SYSTEM,
       tools: [TOOL],
-      tool_choice: { type: "function", function: { name: "update_inventory" } },
-      messages: [
-        { role: "system", content: SYSTEM },
-        { role: "user", content: `Today: ${new Date().toISOString().slice(0, 10)}\nCurrently listed (newest first):\n${JSON.stringify(inv)}\n\nOwner's message:\n${text}` },
-      ],
+      tool_choice: "required",
+      input: `Today: ${new Date().toISOString().slice(0, 10)}\nCurrently listed (newest first):\n${JSON.stringify(inv)}\n\nOwner's message:\n${text}`,
     }),
   });
   if (!r.ok) throw new Error(`OpenAI ${r.status}: ${(await r.text()).slice(0, 300)}`);
   const out = await r.json();
-  const call = out.choices?.[0]?.message?.tool_calls?.[0];
+  const call = (out.output || []).find((o: { type: string; name?: string }) => o.type === "function_call" && o.name === "update_inventory");
   if (!call) throw new Error("OpenAI didn't return a structured answer");
-  return JSON.parse(call.function.arguments) as { reply: string; new_cars?: Car[]; updates?: Car[] };
+  return JSON.parse(call.arguments) as { reply: string; new_cars?: Car[]; updates?: Car[] };
 }
 
 /* ---------------- handlers ---------------- */
