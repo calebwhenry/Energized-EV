@@ -5,6 +5,17 @@
    Replace data/inventory.json (or point DATA_URL at your API) to go live. */
 (() => {
   const DATA_URL = 'data/inventory.json';
+  // Live inventory: the Supabase `cars` table the listing bot writes to (see assets/js/config.js).
+  // Falls back to data/inventory.json if it isn't configured or can't be reached.
+  const loadInventory = () => {
+    const cfg = window.EEV_SUPABASE;
+    const fromFile = () => fetch(DATA_URL, { cache: 'no-store' }).then(r => r.json());
+    if (!cfg || !cfg.url || !cfg.key) return fromFile();
+    return fetch(`${cfg.url.replace(/\/$/, '')}/rest/v1/cars?select=*&status=neq.hidden&order=listed_at.desc`, { headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` } })
+      .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(rows => ({ cars: rows.map(r => ({ id: r.id, status: r.status, listed: r.listed_at, year: r.year, model: r.model, trim: r.trim, paint: r.paint, paintHex: r.paint_hex, interior: r.interior, interiorHex: r.interior_hex, miles: r.miles, price: r.price, wheels: r.wheels, calipers: r.calipers, mcu: r.mcu, autopilot: r.autopilot, fsd: r.fsd, fusc: r.fusc, title: r.title, notes: r.notes, photos: r.photos || [] })) }))
+      .catch(fromFile);
+  };
   const PHONE = '(951) 732-8697', TEL = 'tel:+19517328697', EMAIL = 'steve@energized-ev.com';
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -175,7 +186,7 @@
   }
 
   /* ---------- data + rendering ---------- */
-  fetch(DATA_URL, { cache: 'no-store' }).then(r => r.json()).then(data => {
+  loadInventory().then(data => {
     const cars = (data.cars || []).filter(c => c && c.id);
     if (cars.some(c => c.sample)) grids.forEach(g => {
       const note = document.querySelector('[data-sample-note]');
