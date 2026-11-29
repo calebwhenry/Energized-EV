@@ -34,8 +34,11 @@
 
   fetch(DATA_URL, { cache: 'no-store' }).then(r => r.json()).then(data => {
     const cars = (data.cars || []).filter(c => c && c.id);
-    const note = document.querySelector('[data-sample-note]');
-    if (note && cars.some(c => c.sample)) note.innerHTML = '<p class="notice">Sample listings for layout. Replace data/inventory.json with real cars before launch.</p>';
+    if (cars.some(c => c.sample)) grids.forEach(g => {
+      const note = document.querySelector('[data-sample-note]');
+      const msg = '<p class="notice">Sample listings for layout. Replace data/inventory.json with real cars before launch.</p>';
+      if (note) note.innerHTML = msg; else g.insertAdjacentHTML('beforebegin', msg);
+    });
 
     const FILTERS = { All: () => true, 'Model S': c => c.model === 'S', 'Model X': c => c.model === 'X', 'Under $25k': c => c.price && c.price < 25000, FSD: c => c.fsd, Available: c => (c.status || 'available') === 'available' };
     let filter = 'All', sort = 'new';
