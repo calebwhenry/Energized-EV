@@ -283,7 +283,7 @@ export function createCar3D() {
     stopLoop();
     const tick = now => {
       state.raf = requestAnimationFrame(tick);
-      if (state.tween) state.tween(now);
+      if (state.tween) state.tween(performance.now());
       else if (state.controls) state.controls.update();
       draw(null);
     };
