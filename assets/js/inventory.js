@@ -15,13 +15,14 @@
   const wait = ms => new Promise(r => setTimeout(r, ms));
 
   /* ---------- 3D engine (loaded on demand) ---------- */
+  const SELF = (document.currentScript && document.currentScript.src) || location.href;
   let enginePromise = null;
   const engine = () => enginePromise || (enginePromise = (() => {
     try {
       const t = document.createElement('canvas');
       if (!(t.getContext('webgl2') || t.getContext('webgl'))) return Promise.reject(new Error('no webgl'));
     } catch (e) { return Promise.reject(e); }
-    return import('./car3d.js').then(m => { const e = m.createCar3D(); return e.ready.then(() => e); });
+    return import(new URL('car3d.js', SELF).href).then(m => { const e = m.createCar3D(); return e.ready.then(() => e); });
   })());
 
   /* ---------- cards ---------- */
