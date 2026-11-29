@@ -136,7 +136,7 @@ export function mountLot(section, { onSelect, describe }) {
       st.cars.push({ c, root, car, pool, hit, label, lift: 0, hidden: false });
     });
     const slots = Math.max(1, Math.ceil(list.length / 2));
-    st.start = 11.5; st.end = -(slots - 1) * SPACING + 4.2;
+    st.start = 9.5; st.end = -(slots - 1) * SPACING + 4.2;
     st.len = Math.max(0, st.start - st.end);
     section.style.setProperty('--lot-scroll', Math.round(st.len * 140) + 'px');
     section.classList.toggle('is-empty', !list.length);
@@ -153,8 +153,8 @@ export function mountLot(section, { onSelect, describe }) {
   }
   function placeCamera() {
     const wide = camera.aspect > 1;
-    camera.position.set(0, wide ? 3.4 : 3.9, st.z);
-    camera.lookAt(0, 0.2, st.z - (wide ? 10 : 8));
+    camera.position.set(0, wide ? 2.7 : 3.3, st.z);
+    camera.lookAt(0, wide ? 0.75 : 0.5, st.z - 12);
   }
   function resize() {
     const w = sticky.clientWidth, h = sticky.clientHeight; if (!w || !h) return;
@@ -215,7 +215,7 @@ export function mountLot(section, { onSelect, describe }) {
       v.set(o.root.position.x, st.size.y + 0.55 + o.lift * 0.32, o.root.position.z).project(camera);
       const behind = v.z > 1, x = (v.x + 1) / 2 * w, y = (1 - v.y) / 2 * h;
       const dist = camera.position.distanceTo(o.root.position);
-      const show = !behind && !o.hidden && x > -120 && x < w + 120 && y > 170 && dist < 26;
+      const show = !behind && !o.hidden && x > -120 && x < w + 120 && y > 150 && dist < 26;
       o.label.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) translate(-50%,-100%) scale(${Math.max(0.62, Math.min(1, 9 / dist)).toFixed(3)})`;
       o.label.style.opacity = show ? String(Math.min(1, (26 - dist) / 6)) : '0';
       o.label.style.pointerEvents = show ? 'auto' : 'none';
