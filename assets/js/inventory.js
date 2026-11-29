@@ -241,31 +241,24 @@
         if (c && (!current || current.id !== c.id)) await openDetail(c, lotOn() ? 'lot' : cardFor(c));
         else if (!c && current) await closeDetail();
       }));
-      // View switch: 3D parking lot (default) or the card list.
-      const lotEl = document.querySelector('[data-lot]'), listEl = document.querySelector('[data-list]'), toggle = document.querySelector('[data-viewmode]');
-      const bar = document.querySelector('.inv-tools'), barHome = bar && bar.parentNode, barNext = bar && bar.nextSibling;
-      let saved = null; try { saved = localStorage.getItem('eev-inv-view'); } catch (e) {}
+      // The 3D lot is the inventory. The card grid only appears if the browser can't run it.
+      const lotEl = document.querySelector('[data-lot]'), listEl = document.querySelector('[data-list]');
+      const bar = document.querySelector('.inv-tools');
       const webgl = (() => { try { const t = document.createElement('canvas'); return !!(t.getContext('webgl2') || t.getContext('webgl')); } catch (e) { return false; } })();
-      viewMode = webgl && lotEl && saved !== 'list' ? 'lot' : 'list';
-      let listRendered = false;
+      const showList = () => { viewMode = 'list'; if (lotEl) lotEl.hidden = true; listEl.querySelector('.cars').hidden = false; listEl.hidden = false; makeRenders(cars); };
       async function applyView() {
-        const isLot = viewMode === 'lot';
-        if (lotEl) lotEl.hidden = !isLot;
-        if (listEl) { listEl.hidden = false; listEl.querySelector('.cars').hidden = isLot; listEl.style.paddingBottom = isLot ? '0' : ''; }
-        if (toggle) { toggle.textContent = isLot ? 'List view' : 'Lot view'; toggle.hidden = !webgl || !lotEl; }
-        if (bar) { if (isLot) lotEl.querySelector('[data-lot-hud]').appendChild(bar); else barHome.insertBefore(bar, barNext); }
-        if (isLot && !lot) {
-          try {
-            const m = await import(new URL('lot.js', SELF).href);
-            lot = m.mountLot(lotEl, { onSelect: c => { if (current || document.documentElement.classList.contains('detail-open')) return; history.pushState({ car: c.id }, '', '#' + encodeURIComponent(c.id)); lock(true); enqueue(() => openDetail(c, 'lot')); }, describe: lotLabel });
-            await lot.ready;
-            render();
-            setTimeout(() => engine().catch(() => {}), 400);   // warm up the detail model for the first click
-          } catch (e) { viewMode = 'list'; lotEl.hidden = true; listEl.hidden = false; }
-        } else if (isLot) { render(); lot.invalidate(); }
-        if (!isLot && !listRendered) { listRendered = true; makeRenders(cars); }
+        if (!webgl || !lotEl) return showList();
+        viewMode = 'lot';
+        lotEl.hidden = false;
+        if (bar) lotEl.querySelector('[data-lot-hud]').appendChild(bar);
+        try {
+          const m = await import(new URL('lot.js', SELF).href);
+          lot = m.mountLot(lotEl, { onSelect: c => { if (current || document.documentElement.classList.contains('detail-open')) return; history.pushState({ car: c.id }, '', '#' + encodeURIComponent(c.id)); lock(true); enqueue(() => openDetail(c, 'lot')); }, describe: lotLabel });
+          await lot.ready;
+          render();
+          setTimeout(() => engine().catch(() => {}), 300);   // warm up the car-page engine for the first click
+        } catch (e) { lot = null; if (bar) listEl.querySelector('.wrap').prepend(bar); showList(); }
       }
-      toggle && toggle.addEventListener('click', () => { viewMode = viewMode === 'lot' ? 'list' : 'lot'; try { localStorage.setItem('eev-inv-view', viewMode); } catch (e) {} scrollTo({ top: 0 }); applyView(); });
       render();
       const first = cars.find(x => x.id === decodeURIComponent(location.hash.slice(1)));
       applyView().then(() => { if (first) enqueue(() => openDetail(first, null)); });

@@ -38,6 +38,80 @@ const easeOut = k => 1 - Math.pow(1 - k, 3);
 const lerp = (a, b, k) => a + (b - a) * k;
 const frame = () => new Promise(r => requestAnimationFrame(r));
 
+/* ---------- shared by the listing engine and the parking lot (so both render the car identically) ---------- */
+// Normalise the file (nose +Z, centred, wheels on y = 0) and collect the materials a listing recolours.
+export function prepareCar(scene3d) {
+  const car = scene3d;
+  car.rotation.y = MODEL.yaw;
+  const holder = new THREE.Group(); holder.add(car);
+  let box = new THREE.Box3().setFromObject(holder);
+  const size = box.getSize(new THREE.Vector3());
+  holder.scale.setScalar(MODEL.length / Math.max(size.x, size.z));
+  box = new THREE.Box3().setFromObject(holder);
+  const c = box.getCenter(new THREE.Vector3());
+  holder.position.set(-c.x, -box.min.y, -c.z);
+  const wrap = new THREE.Group(); wrap.add(holder);
+  box = new THREE.Box3().setFromObject(wrap);
+  const sz = box.getSize(new THREE.Vector3());
+  const mats = { paint: [], calipers: [], seats: [], trim: [], lights: [] };
+  const seen = new Set();
+  car.traverse(o => {
+    if (!o.isMesh) return;
+    const list = Array.isArray(o.material) ? o.material : [o.material];
+    list.forEach((m, i) => {
+      if (!m) return;
+      const n = m.name || '';
+      if (MODEL.paint.test(n)) {
+        if (!mats.paint[0]) mats.paint.push(new THREE.MeshPhysicalMaterial({ name: n, color: m.color, metalness: 0.6, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.2 }));
+        if (Array.isArray(o.material)) o.material[i] = mats.paint[0]; else o.material = mats.paint[0];
+        return;
+      }
+      if (seen.has(m)) return; seen.add(m);
+      const fx = MODEL.fixes && MODEL.fixes[n];
+      if (fx) { Object.entries(fx).forEach(([k, v]) => { if (k === 'color') m.color.set(v); else m[k] = v; }); m.needsUpdate = true; }
+      if (MODEL.calipers.test(n)) mats.calipers.push(m);
+      else if (MODEL.seats.test(n)) mats.seats.push(m);
+      else if (MODEL.trim && MODEL.trim.test(n)) mats.trim.push(m);
+      if (MODEL.lights.test(n) && m.emissive) { m.userData.e0 = m.emissiveIntensity || 1; if (m.emissive.getHex() === 0) m.emissive.set(0xffffff); mats.lights.push(m); }
+    });
+  });
+  return { root: wrap, holder, mats, size: sz, height: sz.y, radius: box.getBoundingSphere(new THREE.Sphere()).radius };
+}
+// Paint, calipers, seats and trim for one listing.
+export function applyLook(mats, c) {
+  const p = String(c.paint || '').toLowerCase();
+  const metal = /pearl|white/.test(p) ? 0.08 : /solid/.test(p) ? 0 : 0.7;
+  const rough = /pearl|white|solid/.test(p) ? 0.22 : 0.34;
+  const col = /^#[0-9a-f]{6}$/i.test(c.paintHex || '') ? c.paintHex : '#9aa1a8';
+  mats.paint.forEach(m => { m.color.set(col); m.metalness = metal; m.roughness = rough; });
+  const cal = c.calipers ? ({ red: '#b5121b', black: '#121314' }[String(c.calipers).toLowerCase()] || '#4b4e53') : (/^P/i.test(c.trim || '') ? '#b5121b' : '#4b4e53');
+  mats.calipers.forEach(m => m.color && m.color.set(cal));
+  const seat = /^#[0-9a-f]{6}$/i.test(c.interiorHex || '') ? c.interiorHex : (INTERIOR[String(c.interior || '').toLowerCase()] || null);
+  if (seat) mats.seats.forEach(m => m.color && m.color.set(seat));
+  const trim = { black: '#2b2b2d', white: '#dcd9d2', cream: '#dcd9d2', tan: '#d2cbbd', grey: '#4f5154', gray: '#4f5154' }[String(c.interior || '').toLowerCase()] || '#2b2b2d';
+  mats.trim.forEach(m => m.color && m.color.set(trim));
+}
+// 0 = asleep (card), 1 = alive (listing). The lot shows cars at LOT_ALIVE so flights start on the same light.
+export const LOT_ALIVE = 0.55;
+export function applyAlive({ scene, renderer, key, lights }, k) {
+  scene.environmentIntensity = lerp(0.7, 1.25, k);
+  renderer.toneMappingExposure = lerp(0.92, 1.06, k);
+  key.intensity = lerp(1.0, 1.6, k);
+  const l = Math.max(0, (k - 0.55) / 0.45);
+  lights.forEach(m => { m.emissiveIntensity = (m.userData.e0 || 1) * lerp(0.15, 3.2, l); });
+}
+export function contactShadow(w, d) {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const x = c.getContext('2d'), g = x.createRadialGradient(128, 128, 6, 128, 128, 128);
+  g.addColorStop(0, 'rgba(0,0,0,.85)'); g.addColorStop(0.5, 'rgba(0,0,0,.42)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, toneMapped: false }));
+  m.rotation.x = -Math.PI / 2; m.position.y = 0.004; m.renderOrder = -1;
+  return m;
+}
+export const KEY_LIGHT = [4, 7, 5];
+export const ENV_SIGMA = 0.035;
+
 export function createCar3D() {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const dpr = Math.min(devicePixelRatio || 1, 2);
@@ -52,8 +126,8 @@ export function createCar3D() {
 
   const scene = new THREE.Scene();
   const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.035).texture;
-  const key = new THREE.DirectionalLight(0xffffff, 1.4); key.position.set(4, 7, 5); scene.add(key);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), ENV_SIGMA).texture;
+  const key = new THREE.DirectionalLight(0xffffff, 1.4); key.position.set(...KEY_LIGHT); scene.add(key);
   const camera = new THREE.PerspectiveCamera(FOV, 1.6, 0.05, 200);
   const rig = new THREE.Group(); scene.add(rig);           // spins; holds car + contact shadow
   const state = { ready: null, car: null, radius: 2.6, height: 1.45, mats: { paint: [], calipers: [], seats: [], trim: [], lights: [] }, alive: 0, mode: 'idle', stage: null, controls: null, raf: 0 };
@@ -64,82 +138,20 @@ export function createCar3D() {
     loader.setDRACOLoader(new DRACOLoader().setDecoderPath(DRACO));
     loader.setMeshoptDecoder(MeshoptDecoder);
     loader.load(MODEL.url, gltf => {
+      const P = prepareCar(gltf.scene);
+      rig.add(P.root);
+      state.height = P.height; state.radius = P.radius;
+      rig.add(contactShadow(P.size.x * 1.25, P.size.z * 1.35));
+      state.mats = P.mats;
       const car = gltf.scene;
-      car.rotation.y = MODEL.yaw;
-      const holder = new THREE.Group(); holder.add(car);
-      let box = new THREE.Box3().setFromObject(holder);
-      const size = box.getSize(new THREE.Vector3());
-      const s = MODEL.length / Math.max(size.x, size.z);
-      holder.scale.setScalar(s);
-      box = new THREE.Box3().setFromObject(holder);
-      const c = box.getCenter(new THREE.Vector3());
-      holder.position.set(-c.x, -box.min.y, -c.z);
-      rig.add(holder);
-      box = new THREE.Box3().setFromObject(rig);
-      const sz = box.getSize(new THREE.Vector3());
-      state.height = sz.y; state.radius = box.getBoundingSphere(new THREE.Sphere()).radius;
-      rig.add(contactShadow(sz.x * 1.25, sz.z * 1.35));
-      const seen = new Set();
-      car.traverse(o => {
-        if (!o.isMesh) return;
-        o.frustumCulled = true;
-        const list = Array.isArray(o.material) ? o.material : [o.material];
-        list.forEach((m, i) => {
-          if (!m || seen.has(m)) return; seen.add(m);
-          const n = m.name || '';
-          const fx = MODEL.fixes && MODEL.fixes[n];
-          if (fx) { Object.entries(fx).forEach(([k, v]) => { if (k === 'color') m.color.set(v); else m[k] = v; }); m.needsUpdate = true; }
-          if (MODEL.paint.test(n)) {
-            const p = new THREE.MeshPhysicalMaterial({ name: m.name, color: m.color, metalness: 0.6, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.2 });
-            if (Array.isArray(o.material)) o.material[i] = p; else o.material = p;
-            state.mats.paint.push(p); seen.add(p);
-          } else if (MODEL.calipers.test(n)) state.mats.calipers.push(m);
-          else if (MODEL.seats.test(n)) state.mats.seats.push(m);
-          else if (MODEL.trim && MODEL.trim.test(n)) state.mats.trim.push(m);
-          if (MODEL.lights.test(n) && m.emissive) { m.userData.e0 = m.emissiveIntensity || 1; if (m.emissive.getHex() === 0) m.emissive.set(0xffffff); state.mats.lights.push(m); }
-        });
-      });
-      // Paint swaps are per-mesh above; re-scan so every mesh sharing a paint material gets the physical one.
-      car.traverse(o => { if (o.isMesh && !Array.isArray(o.material) && MODEL.paint.test(o.material.name || '') && !state.mats.paint.includes(o.material)) { o.material = state.mats.paint[0] || o.material; } });
       state.car = car;
       renderer.compile(scene, camera);
       resolve();
     }, undefined, reject);
   });
 
-  function contactShadow(w, d) {
-    const c = document.createElement('canvas'); c.width = c.height = 256;
-    const x = c.getContext('2d'), g = x.createRadialGradient(128, 128, 6, 128, 128, 128);
-    g.addColorStop(0, 'rgba(0,0,0,.85)'); g.addColorStop(0.5, 'rgba(0,0,0,.42)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-    x.fillStyle = g; x.fillRect(0, 0, 256, 256);
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, toneMapped: false }));
-    m.rotation.x = -Math.PI / 2; m.position.y = 0.004; m.renderOrder = -1;
-    return m;
-  }
-
-  /* ---------- per-listing look ---------- */
-  const lin = h => new THREE.Color(/^#[0-9a-f]{6}$/i.test(h || '') ? h : '#9aa1a8');
-  function dress(c) {
-    const p = String(c.paint || '').toLowerCase();
-    const metal = /pearl|white/.test(p) ? 0.08 : /solid/.test(p) ? 0 : 0.7;
-    const rough = /pearl|white|solid/.test(p) ? 0.22 : 0.34;
-    state.mats.paint.forEach(m => { m.color.copy(lin(c.paintHex)); m.metalness = metal; m.roughness = rough; });
-    const cal = c.calipers ? ({ red: '#b5121b', black: '#121314' }[String(c.calipers).toLowerCase()] || '#4b4e53') : (/^P/i.test(c.trim || '') ? '#b5121b' : '#4b4e53');
-    state.mats.calipers.forEach(m => m.color && m.color.set(cal));
-    const seat = /^#[0-9a-f]{6}$/i.test(c.interiorHex || '') ? c.interiorHex : (INTERIOR[String(c.interior || '').toLowerCase()] || null);
-    if (seat) state.mats.seats.forEach(m => m.color && m.color.set(seat));
-    const trim = { black: '#2b2b2d', white: '#dcd9d2', cream: '#dcd9d2', tan: '#d2cbbd', grey: '#4f5154', gray: '#4f5154' }[String(c.interior || '').toLowerCase()] || '#2b2b2d';
-    state.mats.trim.forEach(m => m.color && m.color.set(trim));
-  }
-  // 0 = asleep (card), 1 = alive (listing): reflections, exposure and lights all wake up together.
-  function setAlive(k) {
-    state.alive = k;
-    scene.environmentIntensity = lerp(0.7, 1.25, k);
-    renderer.toneMappingExposure = lerp(0.92, 1.06, k);
-    key.intensity = lerp(1.0, 1.6, k);
-    const lights = Math.max(0, (k - 0.55) / 0.45);
-    state.mats.lights.forEach(m => { m.emissiveIntensity = (m.userData.e0 || 1) * lerp(0.15, 3.2, lights); });
-  }
+  const dress = c => applyLook(state.mats, c);
+  function setAlive(k) { state.alive = k; applyAlive({ scene, renderer, key, lights: state.mats.lights }, k); }
 
   /* ---------- camera ---------- */
   const target = () => new THREE.Vector3(0, state.height * 0.42, 0);
@@ -153,6 +165,59 @@ export function createCar3D() {
     return dist;
   }
   const CARD_FILL = 0.86, STAGE_FILL = 1.0;
+  function frameFor(aspect, az, el, fill) {
+    const v = THREE.MathUtils.degToRad(FOV), h = 2 * Math.atan(Math.tan(v / 2) * aspect);
+    const dist = (state.radius * fill) / Math.sin(Math.min(v, h) / 2), t = target();
+    return { pos: new THREE.Vector3(t.x + Math.sin(az) * Math.cos(el) * dist, t.y + Math.sin(el) * dist, t.z + Math.cos(az) * Math.cos(el) * dist), target: t, fov: FOV };
+  }
+  // Blend two camera views (position orbits around the moving look-at point) and apply to the camera.
+  const _s0 = new THREE.Spherical(), _s1 = new THREE.Spherical(), _v = new THREE.Vector3();
+  function blendCamera(A, B, e, aspect) {
+    const t = A.target.clone().lerp(B.target, e);
+    _s0.setFromVector3(_v.copy(A.pos).sub(A.target)); _s1.setFromVector3(_v.copy(B.pos).sub(B.target));
+    let dth = _s1.theta - _s0.theta; dth = Math.atan2(Math.sin(dth), Math.cos(dth));
+    const sp = new THREE.Spherical(lerp(_s0.radius, _s1.radius, e), lerp(_s0.phi, _s1.phi, e), _s0.theta + dth * e);
+    camera.position.copy(t).add(_v.setFromSpherical(sp));
+    camera.fov = lerp(A.fov, B.fov, e); camera.aspect = aspect; camera.updateProjectionMatrix();
+    camera.lookAt(t);
+  }
+  // Lot flights: frame 0 uses the parking lot's own camera (in this car's space), so the hand-off is exact.
+  async function flyCamIn(pose, stageEl) {
+    toFixed();
+    const a = pose.rect(), A = pose.cam(), t0 = performance.now();
+    rig.rotation.y = 0; rig.position.y = 0;
+    for (;;) {
+      const k = Math.min(1, (performance.now() - t0) / FLIGHT), e = ease(k), b = rectOf(stageEl);
+      const r = { x: lerp(a.x, b.x, e), y: lerp(a.y, b.y, e), w: lerp(a.w, b.w, e), h: lerp(a.h, b.h, e) };
+      rig.rotation.y = -Math.PI * 2 * (1 - e);
+      setAlive(lerp(LOT_ALIVE, 1, e));
+      blendCamera(A, frameFor(b.w / b.h, CARD_AZ, STAGE_EL, STAGE_FILL), e, r.w / r.h);
+      draw(r);
+      if (k >= 1) break;
+      await frame();
+    }
+    rig.rotation.y = 0;
+    attach(stageEl);
+  }
+  async function flyCamOut(pose) {
+    const from = rectOf(state.stage);
+    const A = { pos: camera.position.clone(), target: (state.controls ? state.controls.target : target()).clone(), fov: camera.fov };
+    const yaw0 = rig.rotation.y, yawEnd = Math.round(yaw0 / (Math.PI * 2)) * Math.PI * 2 - Math.PI * 2;
+    toFixed(); state.stage = null;
+    const t0 = performance.now();
+    for (;;) {
+      const k = Math.min(1, (performance.now() - t0) / FLIGHT), e = ease(k), b = pose.rect();
+      const r = { x: lerp(from.x, b.x, e), y: lerp(from.y, b.y, e), w: lerp(from.w, b.w, e), h: lerp(from.h, b.h, e) };
+      rig.rotation.y = lerp(yaw0, yawEnd, e);
+      setAlive(lerp(1, LOT_ALIVE, e));
+      blendCamera(A, pose.cam(), e, r.w / r.h);
+      draw(r);
+      if (k >= 1) break;
+      await frame();
+    }
+    rig.rotation.y = 0;
+    canvas.remove();
+  }
 
   function draw(rect) {
     // rect in CSS px relative to the canvas. Clear everything, then render only inside rect.
@@ -200,6 +265,7 @@ export function createCar3D() {
     state.inside = false;
     const stageRect = () => rectOf(stageEl);
     if (!fromEl || reduce) { setAlive(1); rig.rotation.y = 0; attach(stageEl); return; }
+    if (fromEl.cam) return flyCamIn(fromEl, stageEl);
     toFixed();
     // `fromEl` is a card element, or a pose from the parking lot: { rect, az, el }.
     const pose = fromEl instanceof Element ? null : fromEl;
@@ -224,6 +290,7 @@ export function createCar3D() {
   async function flyOut(toEl) {
     if (!state.stage) return;
     if (state.inside) await interior(false, 900);
+    if (toEl && toEl.cam && !reduce) return flyCamOut(toEl);
     const from = rectOf(state.stage), t = target();
     const off = camera.position.clone().sub(t);
     const az0 = Math.atan2(off.x, off.z), el0 = Math.asin(Math.min(1, Math.max(-1, off.y / off.length())));
