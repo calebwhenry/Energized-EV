@@ -24,6 +24,8 @@ export const MODEL = window.EEV_MODEL || {
     'wheels.4': { color: '#2a2c2f', roughness: 0.6, metalness: 0.4, map: null },
     'hub_rf.0': { map: null }, 'hub_rb.0': { map: null }
   },
+  // Driver's eye and look-at point in car space (metres; nose +X, left side -Z, ground at 0).
+  interior: { eye: [-0.12, 1.13, -0.36], look: [1.6, 0.95, -0.3], fov: 64 },
   lights: /front_light|rear_light|light_pantulan|pantulans|breaklight|^LCDs|light_night/,
   credit: '3D model: <a href="https://sketchfab.com/3d-models/tesla-2018-model-3-5ef9b845aaf44203b6d04e2c677e444f" target="_blank" rel="noopener">Tesla 2018 Model 3</a> by Ameer Studio, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>'
 };
@@ -185,24 +187,26 @@ export function createCar3D() {
   }
   const rectOf = el => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
 
+  // One shared curve for size and spin: the car starts turning gently, speeds up as it grows,
+  // and both settle together as it lands. Out is the exact reverse, spinning the other way.
+  const FLIGHT = 1900;
   async function flyIn(c, fromEl, stageEl) {
     await state.ready;
     dress(c);
+    state.inside = false;
     const stageRect = () => rectOf(stageEl);
     if (!fromEl || reduce) { setAlive(1); rig.rotation.y = 0; attach(stageEl); return; }
     toFixed();
-    const a = rectOf(fromEl), dur = 1500, spinDur = 1750;
-    const t0 = performance.now();
+    const a = rectOf(fromEl), t0 = performance.now();
     for (;;) {
-      const t = performance.now() - t0, k = Math.min(1, t / dur), ks = Math.min(1, t / spinDur);
-      const e = ease(k), b = stageRect();
+      const k = Math.min(1, (performance.now() - t0) / FLIGHT), e = ease(k), b = stageRect();
       const r = { x: lerp(a.x, b.x, e), y: lerp(a.y, b.y, e), w: lerp(a.w, b.w, e), h: lerp(a.h, b.h, e) };
-      rig.rotation.y = -Math.PI * 2 * (1 - easeOut(ks));            // one full turn, settling on the card angle
-      rig.position.y = Math.sin(Math.PI * e) * 0.12 * state.height; // a small lift mid-flight
-      setAlive(easeOut(k));
+      rig.rotation.y = -Math.PI * 2 * (1 - e);
+      rig.position.y = Math.sin(Math.PI * e) * 0.1 * state.height;
+      setAlive(e);
       place(r.w / r.h, CARD_AZ, lerp(CARD_EL, STAGE_EL, e), lerp(CARD_FILL, STAGE_FILL, e));
       draw(r);
-      if (k >= 1 && ks >= 1) break;
+      if (k >= 1) break;
       await frame();
     }
     rig.position.y = 0; rig.rotation.y = 0;
@@ -211,43 +215,55 @@ export function createCar3D() {
 
   async function flyOut(toEl) {
     if (!state.stage) return;
-    const from = rectOf(state.stage);
-    const az0 = Math.atan2(camera.position.x - target().x, camera.position.z - target().z);
-    const el0 = Math.asin(Math.min(1, Math.max(-1, (camera.position.y - target().y) / camera.position.distanceTo(target()))));
-    const yaw0 = rig.rotation.y;
+    if (state.inside) await interior(false, 900);
+    const from = rectOf(state.stage), t = target();
+    const off = camera.position.clone().sub(t);
+    const az0 = Math.atan2(off.x, off.z), el0 = Math.asin(Math.min(1, Math.max(-1, off.y / off.length())));
+    const yaw0 = rig.rotation.y, yawEnd = Math.round(yaw0 / (Math.PI * 2)) * Math.PI * 2 - Math.PI * 2;
+    const fill0 = STAGE_FILL * off.length() / place(from.w / from.h, az0, el0, STAGE_FILL);
     toFixed(); state.stage = null;
-    if (!toEl || reduce) { canvas.remove(); return; }
-    const b = rectOf(toEl), dur = 900, t0 = performance.now();
+    if (!toEl || reduce) { rig.rotation.y = 0; canvas.remove(); return; }
+    const b = rectOf(toEl), t0 = performance.now();
     let daz = CARD_AZ - az0; daz = Math.atan2(Math.sin(daz), Math.cos(daz));
     for (;;) {
-      const k = Math.min(1, (performance.now() - t0) / dur), e = ease(k);
+      const k = Math.min(1, (performance.now() - t0) / FLIGHT), e = ease(k);
       const r = { x: lerp(from.x, b.x, e), y: lerp(from.y, b.y, e), w: lerp(from.w, b.w, e), h: lerp(from.h, b.h, e) };
-      rig.rotation.y = lerp(yaw0, Math.round(yaw0 / (Math.PI * 2)) * Math.PI * 2, e);
+      rig.rotation.y = lerp(yaw0, yawEnd, e);                        // reverse spin back into the card
+      rig.position.y = Math.sin(Math.PI * e) * 0.1 * state.height;
       setAlive(1 - e);
-      place(r.w / r.h, az0 + daz * e, lerp(el0, CARD_EL, e), lerp(STAGE_FILL, CARD_FILL, e));
+      place(r.w / r.h, az0 + daz * e, lerp(el0, CARD_EL, e), lerp(fill0, CARD_FILL, e));
       draw(r);
       if (k >= 1) break;
       await frame();
     }
-    rig.rotation.y = 0;
+    rig.position.y = 0; rig.rotation.y = 0;
     canvas.remove();
   }
 
   /* ---------- listing stage (interactive) ---------- */
+  function exteriorControls(dist) {
+    const ctl = state.controls;
+    ctl.target.copy(target()); ctl.enableZoom = true; ctl.enableRotate = true;
+    ctl.minDistance = dist * 0.55; ctl.maxDistance = dist * 1.6;
+    ctl.minPolarAngle = 0.25; ctl.maxPolarAngle = Math.PI / 2 - 0.04;
+    ctl.minAzimuthAngle = -Infinity; ctl.maxAzimuthAngle = Infinity;
+    ctl.rotateSpeed = 0.7;
+  }
   function attach(stageEl) {
     state.stage = stageEl;
     stageEl.prepend(canvas);
     canvas.className = 'gl-car gl-stage'; canvas.removeAttribute('style');
     fitStage();
     const dist = place(stageEl.clientWidth / stageEl.clientHeight, CARD_AZ, STAGE_EL, STAGE_FILL);
+    state.extDist = dist;
     setAlive(1);
-    const ctl = new OrbitControls(camera, stageEl);
-    ctl.target.copy(target()); ctl.enableDamping = true; ctl.dampingFactor = 0.08; ctl.enablePan = false;
-    ctl.minDistance = dist * 0.55; ctl.maxDistance = dist * 1.6;
-    ctl.minPolarAngle = 0.25; ctl.maxPolarAngle = Math.PI / 2 - 0.04;
-    ctl.rotateSpeed = 0.7; ctl.zoomSpeed = 0.8;
-    ctl.addEventListener('start', () => { state.tween = null; });
+    // Controls listen on the canvas only, so the view buttons above it still receive clicks.
+    const ctl = new OrbitControls(camera, canvas);
+    ctl.enableDamping = true; ctl.dampingFactor = 0.08; ctl.enablePan = false; ctl.zoomSpeed = 0.8;
+    ctl.addEventListener('start', () => { if (!state.busy) state.tween = null; });
     state.controls = ctl;
+    exteriorControls(dist);
+    ctl.update();
     draw(null);
     startLoop();
   }
@@ -264,35 +280,75 @@ export function createCar3D() {
     const tick = now => {
       state.raf = requestAnimationFrame(tick);
       if (state.tween) state.tween(now);
-      if (state.controls) state.controls.update();
+      else if (state.controls) state.controls.update();
       draw(null);
     };
     state.raf = requestAnimationFrame(tick);
   }
   function stopLoop() { cancelAnimationFrame(state.raf); state.raf = 0; }
+  const run = (dur, step) => new Promise(res => {
+    const t0 = performance.now();
+    state.tween = now => { const k = Math.min(1, (now - t0) / dur); step(k); if (k >= 1) { state.tween = null; res(); } };
+  });
 
   // Preset views and a full spin, animated in the stage.
   function view(name) {
-    if (!state.controls) return;
-    const ctl = state.controls, t = ctl.target, off = camera.position.clone().sub(t);
-    const sph = new THREE.Spherical().setFromVector3(off);
-    const goal = { front: CARD_AZ, side: 0, rear: -CARD_AZ, nose: Math.PI / 2, top: CARD_AZ }[name] ?? CARD_AZ;
-    const polar = name === 'top' ? 0.35 : Math.PI / 2 - STAGE_EL;
-    let d = goal - sph.theta; d = Math.atan2(Math.sin(d), Math.cos(d));
-    const th0 = sph.theta, ph0 = sph.phi, t0 = performance.now(), dur = reduce ? 1 : 900;
-    state.tween = now => {
-      const k = Math.min(1, (now - t0) / dur), e = ease(k);
-      sph.theta = th0 + d * e; sph.phi = lerp(ph0, polar, e);
-      camera.position.copy(t).add(new THREE.Vector3().setFromSpherical(sph));
-      camera.lookAt(t);
-      if (k >= 1) state.tween = null;
-    };
+    if (!state.controls || state.inside || state.busy) return;
+    const t = state.controls.target, sph = new THREE.Spherical().setFromVector3(camera.position.clone().sub(t));
+    const goal = { front: CARD_AZ, side: 0, rear: -CARD_AZ, nose: Math.PI / 2 }[name] ?? CARD_AZ;
+    let d = goal + rig.rotation.y - sph.theta; d = Math.atan2(Math.sin(d), Math.cos(d));
+    const th0 = sph.theta, ph0 = sph.phi, r0 = sph.radius, r1 = state.extDist || r0;
+    return run(reduce ? 1 : 1000, k => {
+      const e = ease(k);
+      sph.theta = th0 + d * e; sph.phi = lerp(ph0, Math.PI / 2 - STAGE_EL, e); sph.radius = lerp(r0, r1, e);
+      camera.position.copy(t).add(new THREE.Vector3().setFromSpherical(sph)); camera.lookAt(t);
+    });
   }
   function spin() {
-    if (!state.controls) return;
-    const y0 = rig.rotation.y, t0 = performance.now(), dur = reduce ? 1 : 2400;
-    state.tween = now => { const k = Math.min(1, (now - t0) / dur); rig.rotation.y = y0 + Math.PI * 2 * ease(k); if (k >= 1) state.tween = null; };
+    if (!state.controls || state.inside || state.busy) return;
+    const y0 = rig.rotation.y;
+    return run(reduce ? 1 : 2600, k => { rig.rotation.y = y0 + Math.PI * 2 * ease(k); });
   }
 
-  return { ready: state.ready, snapshot, flyIn, flyOut, view, spin, dress, canvas, scene, credit: MODEL.credit };
+  // Interior: the camera rises over the car and drops through the glass roof into the driver's seat.
+  async function interior(enter, dur = 2200) {
+    if (!state.controls || state.busy || enter === !!state.inside) return state.inside;
+    state.busy = true;
+    const ctl = state.controls, I = MODEL.interior;
+    const eye = rig.localToWorld(new THREE.Vector3(...I.eye));
+    const look = rig.localToWorld(new THREE.Vector3(...I.look));
+    const p0 = camera.position.clone(), t0 = ctl.target.clone(), f0 = camera.fov;
+    let p1, t1, f1;
+    if (enter) { p1 = eye; t1 = look; f1 = I.fov || 62; }
+    else {
+      t1 = target(); f1 = FOV;
+      const az = CARD_AZ + rig.rotation.y, el = STAGE_EL, d = state.extDist;
+      p1 = new THREE.Vector3(t1.x + Math.sin(az) * Math.cos(el) * d, t1.y + Math.sin(el) * d, t1.z + Math.cos(az) * Math.cos(el) * d);
+    }
+    const top = Math.max(p0.y, p1.y, state.height + 1.2);
+    const ctrl = new THREE.Vector3((p0.x + p1.x) / 2 * (enter ? 0.4 : 1), top, (p0.z + p1.z) / 2 * (enter ? 0.4 : 1));
+    ctl.enabled = false;
+    await run(reduce ? 1 : dur, k => {
+      const e = ease(k), u = 1 - e;
+      camera.position.set(u * u * p0.x + 2 * u * e * ctrl.x + e * e * p1.x, u * u * p0.y + 2 * u * e * ctrl.y + e * e * p1.y, u * u * p0.z + 2 * u * e * ctrl.z + e * e * p1.z);
+      ctl.target.lerpVectors(t0, t1, e);
+      camera.fov = lerp(f0, f1, e); camera.updateProjectionMatrix();
+      camera.lookAt(ctl.target);
+    });
+    state.inside = enter;
+    if (enter) {
+      // Look around from the seat: orbit a point a few centimetres ahead of the eye.
+      const dir = look.clone().sub(eye).normalize();
+      ctl.target.copy(eye).addScaledVector(dir, 0.08);
+      camera.position.copy(eye);
+      ctl.enableZoom = false; ctl.minDistance = ctl.maxDistance = 0.08;
+      ctl.minPolarAngle = 0.5; ctl.maxPolarAngle = Math.PI - 0.6;
+      ctl.rotateSpeed = -0.45;
+    } else exteriorControls(state.extDist);
+    ctl.enabled = true; ctl.update();
+    state.busy = false;
+    return enter;
+  }
+
+  return { ready: state.ready, snapshot, flyIn, flyOut, view, spin, interior, isInside: () => !!state.inside, dress, canvas, scene, rig, camera, credit: MODEL.credit };
 }

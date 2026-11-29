@@ -22,7 +22,7 @@
       const t = document.createElement('canvas');
       if (!(t.getContext('webgl2') || t.getContext('webgl'))) return Promise.reject(new Error('no webgl'));
     } catch (e) { return Promise.reject(e); }
-    return import(new URL('car3d.js', SELF).href).then(m => { const e = m.createCar3D(); return e.ready.then(() => e); });
+    return import(new URL('car3d.js', SELF).href).then(m => { const e = m.createCar3D(); window.EEV3D = e; return e.ready.then(() => e); });
   })());
 
   /* ---------- cards ---------- */
@@ -56,20 +56,34 @@
     detail.setAttribute('aria-label', 'Car details'); detail.setAttribute('aria-hidden', 'true');
     detail.innerHTML = `<div class="d-top"><button class="d-back" type="button" data-close><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8H3M7 4L3 8l4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Inventory</button><span class="d-crumb" data-crumb></span><a class="btn btn-primary d-call" href="${TEL}">Call ${PHONE}</a></div>
       <div class="d-grid"><div class="d-stage" data-stage>
-        <div class="d-views" role="group" aria-label="Camera"><button type="button" data-view="front" aria-pressed="true">Front</button><button type="button" data-view="side">Side</button><button type="button" data-view="rear">Rear</button><button type="button" data-spin>Spin</button></div>
+        <div class="d-views" role="group" aria-label="Camera"><button type="button" data-view="front" aria-pressed="true">Front</button><button type="button" data-view="side">Side</button><button type="button" data-view="rear">Rear</button><button type="button" data-spin>Spin</button><button type="button" class="d-inside" data-inside aria-pressed="false">Inside</button></div>
         <p class="d-hint">Drag to orbit, scroll or pinch to zoom</p><p class="d-note" data-note></p><div class="d-fallback" data-fallback hidden></div></div>
         <div class="d-panel" data-panel tabindex="-1"></div></div>`;
     document.body.appendChild(detail);
     detail.addEventListener('click', e => {
       if (e.target.closest('[data-close]')) { if (history.state && history.state.car) history.back(); else { history.replaceState(null, '', location.pathname + location.search); closeDetail(); } return; }
-      const v = e.target.closest('[data-view]'), s = e.target.closest('[data-spin]');
-      if (!v && !s) return;
-      engine().then(en => {
+      const v = e.target.closest('[data-view]'), s = e.target.closest('[data-spin]'), ins = e.target.closest('[data-inside]');
+      if (!v && !s && !ins) return;
+      engine().then(async en => {
         if (v) { detail.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b === v))); en.view(v.dataset.view); }
-        else en.spin();
+        else if (s) en.spin();
+        else {
+          const goIn = !en.isInside();
+          ins.disabled = true;
+          if (goIn) setInside(true);
+          const now = await en.interior(goIn);
+          setInside(now); ins.disabled = false;
+        }
       }).catch(() => {});
     });
     addEventListener('keydown', e => { if (e.key === 'Escape' && current && !busy) detail.querySelector('[data-close]').click(); });
+  }
+  function setInside(on) {
+    const views = detail.querySelector('.d-views'), b = detail.querySelector('[data-inside]');
+    views.classList.toggle('is-inside', on);
+    b.textContent = on ? 'Exterior' : 'Inside'; b.setAttribute('aria-pressed', String(on));
+    detail.querySelector('.d-hint').textContent = on ? 'Drag to look around' : 'Drag to orbit, scroll or pinch to zoom';
+    if (!on) detail.querySelectorAll('[data-view]').forEach((x, i) => x.setAttribute('aria-pressed', String(i === 0)));
   }
   function fillPanel(c, credit) {
     const rows = [['Year', c.year], ['Model', 'Model ' + c.model], ['Trim', c.trim], ['Paint', c.paint], ['Interior', c.interior], ['Mileage', miles(c.miles)], ['Wheels', c.wheels], ['Computer', c.mcu], ['Autopilot', c.autopilot], ['Full Self-Driving', c.fsd ? 'Yes' : 'No'], ['Free Supercharging', c.fusc ? 'Yes' : 'No'], ['Title', c.title]].filter(r => r[1] !== undefined && r[1] !== '');
@@ -103,7 +117,7 @@
     detail.setAttribute('aria-hidden', 'false');
     detail.classList.remove('is-closing');
     detail.classList.add('is-open', 'is-entering');
-    detail.querySelectorAll('[data-view]').forEach((b, i) => b.setAttribute('aria-pressed', String(i === 0)));
+    setInside(false);
     const stage = detail.querySelector('[data-stage]');
     if (en) {
       if (mediaEl) mediaEl.classList.add('is-flying');

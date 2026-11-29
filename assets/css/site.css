@@ -276,6 +276,10 @@ body.detail-open{overflow:hidden}
 .d-views button{min-height:40px;padding:0 16px;border-radius:999px;border:0;background:none;color:rgb(var(--fg)/.75);cursor:pointer;font-size:14px;white-space:nowrap;transition:background .2s,color .2s}
 .d-views button:hover{color:#fff}
 .d-views button[aria-pressed=true]{background:#fff;color:#000}
+.d-views .d-inside{margin-left:4px;color:var(--accent);box-shadow:inset 0 0 0 1px rgba(56,214,255,.45)}
+.d-views .d-inside[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);box-shadow:none}
+.d-views.is-inside [data-view],.d-views.is-inside [data-spin]{display:none}
+.d-views button:disabled{opacity:.6;cursor:default}
 .d-hint,.d-note{position:absolute;top:18px;margin:0;font:500 11px/1.5 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:rgb(var(--fg)/.45);z-index:2;pointer-events:none}
 .d-note a{pointer-events:auto}
 .d-hint{left:var(--gut)}.d-note{right:20px;max-width:46%;text-align:right}
