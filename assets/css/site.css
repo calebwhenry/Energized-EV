@@ -353,7 +353,7 @@ html.detail-open,html.detail-open body{overflow:hidden;overscroll-behavior:none}
 .sheet-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid rgba(11,13,15,.14);align-self:end}
 .sheet-stats>div{padding:22px 18px 0 0}
 .sheet-stats>div+div{padding-left:18px;border-left:1px solid rgba(11,13,15,.14)}
-.sheet-stats b{display:block;font:600 clamp(44px,5vw,72px)/.9 var(--display);letter-spacing:-.01em}
+.sheet-stats b{display:block;font:600 clamp(36px,4.2vw,64px)/.9 var(--display);letter-spacing:-.01em;white-space:nowrap}
 .sheet-stats small{font:500 .32em var(--mono);letter-spacing:.12em;text-transform:uppercase;margin-left:6px;color:#5b6066}
 .sheet-stats span{display:block;margin-top:10px;font-size:14px;color:#5b6066}
 .btn-dark{background:#0b0d0f;color:#fff;padding-right:12px}
