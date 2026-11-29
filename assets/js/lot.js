@@ -8,15 +8,13 @@
    and a halo-lit sign. Floor and wall lighting is computed in their shaders (it's periodic per bay), so it
    costs nothing per light; the cars use the same studio environment as the listing view. */
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { MODEL, prepareCar, applyLook, applyAlive, carShadow, studioEnvironment, LOT_ALIVE, KEY_LIGHT } from './car3d.js';
+import { loadCarAsset, prepareCar, applyLook, applyAlive, carShadow, studioEnvironment, LOT_ALIVE, KEY_LIGHT } from './car3d.js';
 
 const STALL = 3.05;        // metres between car centres
 const CAR_YAW = 0.1;       // nose turned slightly toward the camera side
@@ -25,6 +23,7 @@ const TOP = 4.35;          // downlight height (scallops start here)
 const COVE = 4.05;         // LED cove height
 const BG = new THREE.Color('#050607');
 const lerp = (a, b, k) => a + (b - a) * k;
+const INTERIOR_MATS = /Seat_Leather|movsteer|^Putih|^Carpet|^belt|texture_Buttons|^LCDs|mirror_inside|satin_red|^dvorright/;
 
 /* ---------- procedural textures (generated once, tileable) ---------- */
 const rnd = (() => { let s = 1337; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
@@ -197,7 +196,8 @@ export function mountLot(section, { onSelect, describe }) {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const coarse = matchMedia('(hover: none)').matches;
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
-  const DPR = Math.min(devicePixelRatio || 1, coarse ? 1.5 : 2);
+  // 1.5x with 4x MSAA is indistinguishable from 2x here and draws ~45% fewer pixels on retina screens.
+  const DPR = Math.min(devicePixelRatio || 1, 1.5);
   renderer.setPixelRatio(DPR);
   renderer.setClearColor(BG, 1);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -210,6 +210,7 @@ export function mountLot(section, { onSelect, describe }) {
   scene.environment = studioEnvironment(renderer);
   const key = new THREE.DirectionalLight(0xffffff, 1.4); key.position.set(...KEY_LIGHT); scene.add(key);
   const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 140);
+  camera.layers.enable(1);                                   // layer 1 = cabin interior: drawn, but left out of the floor reflection
   const look = new THREE.Vector3();
 
   // Post: MSAA scene buffer, gentle bloom (LEDs, sign halo, headlights), vignette, then ACES + sRGB.
@@ -287,13 +288,13 @@ export function mountLot(section, { onSelect, describe }) {
 
   /* ---------- cars: shared geometry, per-car paint ---------- */
   let proto = null;
-  const loaded = new Promise((res, rej) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(MODEL.url, gltf => {
-    proto = prepareCar(gltf.scene);
+  const loaded = loadCarAsset().then(asset => new Promise(res => {
+    proto = prepareCar(asset.clone(true));
     proto.shared = new Set([...proto.mats.paint, ...proto.mats.calipers, ...proto.mats.seats, ...proto.mats.trim]);
     applyAlive({ scene, renderer, key, lights: proto.mats.lights }, LOT_ALIVE);
     proto.shadow = carShadow(renderer, proto);
     res();
-  }, undefined, rej));
+  }));
 
   function makeCar(c) {
     const root = proto.root.clone(true);
@@ -305,6 +306,8 @@ export function mountLot(section, { onSelect, describe }) {
       o.material = Array.isArray(o.material) ? o.material.map(swap) : swap(o.material);
     });
     applyLook(mats, c);
+    // The cabin (~40% of the triangles) can't be seen in a blurred floor reflection; skip it there.
+    root.traverse(o => { if (o.isMesh && INTERIOR_MATS.test(o.material.name || '')) o.layers.set(1); });
     const shadow = proto.shadow.clone(true);                              // shared baked textures, own opacity
     shadow.children.forEach(m => { m.material = m.material.clone(); });
     root.add(shadow); root.userData.shadow = shadow;
@@ -357,7 +360,7 @@ export function mountLot(section, { onSelect, describe }) {
   function resize() {
     const w = sticky.clientWidth, h = sticky.clientHeight; if (!w || !h) return;
     renderer.setSize(w, h, false); composer.setPixelRatio(DPR); composer.setSize(w, h); camera.aspect = w / h;
-    const rs = coarse ? 0.4 : 0.5;                                               // reflection buffer: half resolution is plenty once blurred
+    const rs = coarse ? 0.25 : 0.33;                                               // reflection buffer: half resolution is plenty once blurred
     rt.setSize(Math.round(w * DPR * rs), Math.round(h * DPR * rs)); fu.rpx.value.set(1 / (w * DPR * rs), 1 / (h * DPR * rs));
     camera.fov = portrait() ? 44 : 30; camera.updateProjectionMatrix(); invalidate();
   }
@@ -405,7 +408,7 @@ export function mountLot(section, { onSelect, describe }) {
 
   /* ---------- render on demand ---------- */
   const v = new THREE.Vector3();
-  function invalidate() { if (!st.raf && st.visible && st.ready) st.raf = requestAnimationFrame(frame); }
+  function invalidate() { if (!st.raf && st.visible && st.ready && !st.paused) st.raf = requestAnimationFrame(frame); }
   function frame() {
     st.raf = 0;
     if (pendingMove) { setHover(hitTest(pendingMove)); pendingMove = null; }
@@ -478,10 +481,20 @@ export function mountLot(section, { onSelect, describe }) {
   function hide(id, on) {
     const o = st.cars.find(x => x.c.id === id); if (!o) return;
     o.hidden = on; o.car.visible = !on;
-    // Render immediately so the parked copy disappears/appears on the same frame as the flight.
-    placeCamera(); draw(); invalidate();
+    // Render immediately so the parked copy disappears/appears on the same frame as the flight. While a car
+    // is out (flight, car page, spin) the lot is just a still backdrop, so it stops rendering and leaves the GPU to the car.
+    if (on && st.raf) { cancelAnimationFrame(st.raf); st.raf = 0; }
+    placeCamera(); draw();
+    st.paused = on; invalidate();
   }
 
-  const ready = loaded.then(() => { st.ready = true; resize(); });
+  const ready = loaded.then(async () => {
+    resize();
+    // Warm up: build a car so every program exists, compile them all off the main thread where supported.
+    const warm = makeCar({}); world.add(warm);
+    try { await renderer.compileAsync(scene, camera); } catch (e) { /* older browsers compile on first draw */ }
+    world.remove(warm);
+    st.ready = true; resize();
+  });
   return { ready, setCars: list => ready.then(() => setCars(list)), poseFor, hide, pullOut, parkIn, setPull, invalidate };
 }

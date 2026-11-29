@@ -272,7 +272,8 @@
           lot = m.mountLot(lotEl, { onSelect: c => { if (current || document.documentElement.classList.contains('detail-open')) return; history.pushState({ car: c.id }, '', '#' + encodeURIComponent(c.id)); lock(true); enqueue(() => openDetail(c, 'lot')); }, describe: lotLabel });
           await lot.ready;
           render();
-          setTimeout(() => engine().catch(() => {}), 300);   // warm up the car-page engine for the first click
+          // Warm up the car-page engine for the first click, when the browser is idle (not mid-scroll).
+          (window.requestIdleCallback || (f => setTimeout(f, 1200)))(() => engine().catch(() => {}), { timeout: 4000 });
         } catch (e) { lot = null; if (bar) listEl.querySelector('.wrap').prepend(bar); showList(); }
       }
       render();

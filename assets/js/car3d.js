@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { HorizontalBlurShader } from 'three/addons/shaders/HorizontalBlurShader.js';
@@ -42,7 +43,58 @@ const lerp = (a, b, k) => a + (b - a) * k;
 const frame = () => new Promise(r => requestAnimationFrame(r));
 
 /* ---------- shared by the listing engine and the parking lot (so both render the car identically) ---------- */
+// One draw call per material instead of one per part: the file has 176 parts but only 58 materials, and
+// per-object overhead (culling, sorting, state changes) is what makes a lot of cars stutter. Static model,
+// so nothing is lost. Mirrored parts get their triangle winding flipped so they don't render inside out.
+function mergeByMaterial(root) {
+  root.updateMatrixWorld(true);
+  const inv = root.matrixWorld.clone().invert(), m = new THREE.Matrix4();
+  const groups = new Map(), done = [];
+  root.traverse(o => {
+    if (!o.isMesh || Array.isArray(o.material) || o.isSkinnedMesh || o.morphTargetInfluences) return;
+    const src = o.geometry, g = new THREE.BufferGeometry();
+    for (const name of ['position', 'normal', 'uv']) {
+      const a = src.getAttribute(name); if (!a) continue;
+      const n = a.count, k = a.itemSize, arr = new Float32Array(n * k);
+      for (let i = 0; i < n; i++) { arr[i * k] = a.getX(i); if (k > 1) arr[i * k + 1] = a.getY(i); if (k > 2) arr[i * k + 2] = a.getZ(i); }
+      g.setAttribute(name, new THREE.BufferAttribute(arr, k));
+    }
+    const count = g.attributes.position.count;
+    const idx = src.index ? Uint32Array.from(src.index.array) : Uint32Array.from({ length: count }, (_, i) => i);
+    m.multiplyMatrices(inv, o.matrixWorld);
+    if (m.determinant() < 0) for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; }
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    if (!g.attributes.normal) g.computeVertexNormals();
+    g.applyMatrix4(m);
+    const key = o.material.uuid + (g.attributes.uv ? '|uv' : '') + '|' + o.renderOrder;
+    if (!groups.has(key)) groups.set(key, { mat: o.material, order: o.renderOrder, geos: [] });
+    groups.get(key).geos.push(g); done.push(o);
+  });
+  done.forEach(o => o.removeFromParent());
+  for (const { mat, order, geos } of groups.values()) {
+    const merged = geos.length > 1 ? mergeGeometries(geos, false) : geos[0];
+    if (!merged) continue;
+    merged.computeBoundingSphere(); merged.computeBoundingBox();
+    const mesh = new THREE.Mesh(merged, mat); mesh.renderOrder = order; mesh.name = mat.name || '';
+    root.add(mesh);
+    geos.forEach(g => g !== merged && g.dispose());
+  }
+}
+
+// The model is downloaded, decoded and merged once per page; the lot and the car page each take a clone.
+let ASSET = null;
+export function loadCarAsset() {
+  return ASSET || (ASSET = new Promise((res, rej) => {
+    const loader = new GLTFLoader();
+    loader.setDRACOLoader(new DRACOLoader().setDecoderPath(DRACO));
+    loader.setMeshoptDecoder(MeshoptDecoder);
+    loader.load(MODEL.url, gltf => { mergeByMaterial(gltf.scene); res(gltf.scene); }, undefined, e => { ASSET = null; rej(e); });
+  }));
+}
+
 // Normalise the file (nose +Z, centred, wheels on y = 0) and collect the materials a listing recolours.
+// `scene3d` is a clone of the shared asset (loadCarAsset): geometry and textures are shared, and every
+// material a listing or the lighting changes is copied here, so the lot and the car page never affect each other.
 export function prepareCar(scene3d) {
   const car = scene3d;
   car.rotation.y = MODEL.yaw;
@@ -57,7 +109,8 @@ export function prepareCar(scene3d) {
   box = new THREE.Box3().setFromObject(wrap);
   const sz = box.getSize(new THREE.Vector3());
   const mats = { paint: [], calipers: [], seats: [], trim: [], lights: [] };
-  const seen = new Set();
+  const own = new Map();
+  const set = (o, i, m) => { if (Array.isArray(o.material)) o.material[i] = m; else o.material = m; };
   car.traverse(o => {
     if (!o.isMesh) return;
     const list = Array.isArray(o.material) ? o.material : [o.material];
@@ -66,16 +119,18 @@ export function prepareCar(scene3d) {
       const n = m.name || '';
       if (MODEL.paint.test(n)) {
         if (!mats.paint[0]) mats.paint.push(new THREE.MeshPhysicalMaterial({ name: n, color: m.color, metalness: 0.6, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.2 }));
-        if (Array.isArray(o.material)) o.material[i] = mats.paint[0]; else o.material = mats.paint[0];
+        set(o, i, mats.paint[0]);
         return;
       }
-      if (seen.has(m)) return; seen.add(m);
       const fx = MODEL.fixes && MODEL.fixes[n];
-      if (fx) { Object.entries(fx).forEach(([k, v]) => { if (k === 'color') m.color.set(v); else m[k] = v; }); m.needsUpdate = true; }
-      if (MODEL.calipers.test(n)) mats.calipers.push(m);
-      else if (MODEL.seats.test(n)) mats.seats.push(m);
-      else if (MODEL.trim && MODEL.trim.test(n)) mats.trim.push(m);
-      if (MODEL.lights.test(n) && m.emissive) { m.userData.e0 = m.emissiveIntensity || 1; if (m.emissive.getHex() === 0) m.emissive.set(0xffffff); mats.lights.push(m); }
+      if (fx && !m.userData.fixed) { Object.entries(fx).forEach(([k, v]) => { if (k === 'color') m.color.set(v); else m[k] = v; }); m.userData.fixed = true; m.needsUpdate = true; }
+      const kind = MODEL.calipers.test(n) ? 'calipers' : MODEL.seats.test(n) ? 'seats' : MODEL.trim && MODEL.trim.test(n) ? 'trim' : MODEL.lights.test(n) && m.emissive ? 'lights' : null;
+      if (!kind) return;
+      if (!own.has(m)) {
+        const k = m.clone(); own.set(m, k); mats[kind].push(k);
+        if (kind === 'lights') { k.userData.e0 = m.emissiveIntensity || 1; if (k.emissive.getHex() === 0) k.emissive.set(0xffffff); }
+      }
+      set(o, i, own.get(m));
     });
   });
   return { root: wrap, holder, mats, size: sz, height: sz.y, radius: box.getBoundingSphere(new THREE.Sphere()).radius };
@@ -201,25 +256,20 @@ export function createCar3D() {
   const state = { ready: null, car: null, radius: 2.6, height: 1.45, mats: { paint: [], calipers: [], seats: [], trim: [], lights: [] }, alive: 0, mode: 'idle', stage: null, controls: null, raf: 0 };
 
   /* ---------- loading ---------- */
-  state.ready = new Promise((resolve, reject) => {
-    const loader = new GLTFLoader();
-    loader.setDRACOLoader(new DRACOLoader().setDecoderPath(DRACO));
-    loader.setMeshoptDecoder(MeshoptDecoder);
-    loader.load(MODEL.url, gltf => {
-      const P = prepareCar(gltf.scene);
-      rig.add(P.root);
-      state.height = P.height; state.radius = P.radius;
-      rig.add(carShadow(renderer, P));
-      state.mats = P.mats;
-      const car = gltf.scene;
-      state.car = car;
-      renderer.compile(scene, camera);
-      resolve();
-    }, undefined, reject);
+  state.ready = loadCarAsset().then(async asset => {
+    const car = asset.clone(true);
+    const P = prepareCar(car);
+    rig.add(P.root);
+    state.height = P.height; state.radius = P.radius;
+    rig.add(carShadow(renderer, P));
+    state.mats = P.mats;
+    state.car = car;
+    // Compile every shader off the main thread where supported, so warming up never stalls scrolling.
+    try { await renderer.compileAsync(scene, camera); } catch (e) { renderer.compile(scene, camera); }
   });
 
-  const dress = c => applyLook(state.mats, c);
-  function setAlive(k) { state.alive = k; applyAlive({ scene, renderer, key, lights: state.mats.lights }, k); }
+  const dress = c => { applyLook(state.mats, c); state.dirty = true; };
+  function setAlive(k) { state.alive = k; applyAlive({ scene, renderer, key, lights: state.mats.lights }, k); state.dirty = true; }
 
   /* ---------- camera ---------- */
   const target = () => new THREE.Vector3(0, state.height * 0.42, 0);
@@ -450,6 +500,7 @@ export function createCar3D() {
     const w = state.stage.clientWidth, h = state.stage.clientHeight; if (!w || !h) return;
     renderer.setPixelRatio(dpr); renderer.setSize(w, h, false);
     camera.aspect = w / h; camera.updateProjectionMatrix();
+    state.dirty = true;
   }
   addEventListener('resize', () => { if (state.stage) fitStage(); });
 
@@ -457,9 +508,11 @@ export function createCar3D() {
     stopLoop();
     const tick = now => {
       state.raf = requestAnimationFrame(tick);
-      if (state.tween) state.tween(performance.now());
-      else if (state.controls) state.controls.update();
-      draw(null);
+      // Render only when something moved: an idle car page costs nothing, so the GPU is free the moment you act.
+      let moved = false;
+      if (state.tween) { state.tween(performance.now()); moved = true; }
+      else if (state.controls) moved = state.controls.update();
+      if (moved || state.dirty) { state.dirty = false; draw(null); }
     };
     state.raf = requestAnimationFrame(tick);
   }
@@ -523,7 +576,7 @@ export function createCar3D() {
       ctl.minPolarAngle = 0.5; ctl.maxPolarAngle = Math.PI - 0.6;
       ctl.rotateSpeed = -0.45;
     } else exteriorControls(state.extDist);
-    ctl.enabled = true; ctl.update();
+    ctl.enabled = true; ctl.update(); state.dirty = true;
     state.busy = false;
     return enter;
   }
