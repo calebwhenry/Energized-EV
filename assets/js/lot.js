@@ -156,8 +156,8 @@ export function mountLot(section, { onSelect, describe }) {
   }
   function placeCamera() {
     if (portrait()) {                         // phones: higher and further back so both rows fit
-      camera.position.set(0, 6.2, st.z + 3.5);
-      camera.lookAt(0, 0, st.z - 5);
+      camera.position.set(0, 4.6, st.z + 6);
+      camera.lookAt(0, 0.2, st.z - 2.5);
       return;
     }
     camera.position.set(0, 2.7, st.z);
