@@ -3,7 +3,7 @@
 // The owner texts the bot in plain English: "got 2 in: 2017 X P100D black/white 37k FSD $41,900 and a
 // 2014 S 85 red/tan 91k $12.5k", "the red 85 sold", "drop the X to 39,900", "take the last one down".
 // OpenAI reads the message and the bot updates the website's inventory (Supabase `cars`) straight away,
-// then replies with what it did. Photos sent to the bot go on the most recently listed car.
+// then replies with what it did. Photos go on the car being discussed (else the newest).
 //
 // Secrets (Supabase > Edge Functions > Secrets):
 //   TELEGRAM_BOT_TOKEN        from @BotFather
@@ -49,7 +49,7 @@ const link = (c: Car) => `<a href="${SITE}/inventory.html#${c.id}">${esc(titleOf
 /* ---------------- inventory ---------------- */
 async function inventory() {
   const { data } = await db.from("cars")
-    .select("id,status,year,model,trim,paint,interior,miles,price,fsd,fusc,listed_at")
+    .select("id,status,year,model,trim,paint,interior,miles,price,mcu,fsd,fusc,listed_at")
     .neq("status", "hidden").order("listed_at", { ascending: false }).limit(80);
   return data ?? [];
 }
@@ -69,6 +69,20 @@ function clean(c: Car) {
   return row;
 }
 
+/* ---------------- conversation memory ---------------- */
+const HISTORY_TURNS = 16;            // last messages sent to the model
+const HISTORY_HOURS = 12;            // older than this is a new conversation
+async function history(chat: number) {
+  const since = new Date(Date.now() - HISTORY_HOURS * 3600e3).toISOString();
+  const { data } = await db.from("bot_messages").select("role,content,car_ids,created_at")
+    .eq("chat_id", chat).gte("created_at", since).order("created_at", { ascending: false }).limit(HISTORY_TURNS);
+  return (data ?? []).reverse();
+}
+async function remember(chat: number, role: "user" | "assistant", content: string, car_ids: string[] = []) {
+  await db.from("bot_messages").insert({ chat_id: chat, role, content, car_ids });
+}
+const plain = (html: string) => html.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+
 /* ---------------- OpenAI: plain English -> inventory changes ---------------- */
 const SYSTEM = `You manage the online inventory for Energized-EV, a used Tesla dealer and repair shop in Pomona, CA.
 The owner texts you in plain English. Work out what he wants and return it with the update_inventory function. Changes go live on the website immediately, so be accurate.
@@ -86,9 +100,11 @@ Changing cars already listed (use their id from the inventory list):
 - "sold", "pending", "back on the market" -> status sold / pending / available.
 - "take it down", "remove", "delete", "undo that" -> status hidden. "the last one" means the most recently listed.
 - Price, mileage or any other correction -> include just the fields that change.
-- If it's unclear which listed car he means, change nothing and ask in reply.
+- Use the conversation so far. If he gives details without naming a car ("price is 24k", "it has white seats", "actually it's 68k miles"), they're for the car you were just talking about: the car_ids on your most recent turn, or the car he just added. Update that car; don't ask.
+- If your last turn says a car failed to save, and he now adds details, list the car again in new_cars with everything known so far.
+- Only if it's genuinely unclear which listed car he means, change nothing and ask in reply.
 
-reply: one or two short sentences, like a text from a sharp assistant. Mention anything important that's missing (for example no price). Don't list every field; the bot adds a summary.
+reply: written before the changes are saved, so describe what you're doing, not what is done. One or two short sentences, like a text from a sharp assistant. Mention anything important that's missing (for example no price). Don't list every field; the bot adds a summary.
 If the message isn't about inventory, just answer briefly in reply and change nothing.`;
 
 const TOOL = {
@@ -130,7 +146,7 @@ const TOOL = {
   },
 };
 
-async function interpret(text: string, inv: unknown[]) {
+async function interpret(text: string, inv: unknown[], past: { role: string; content: string; car_ids: string[] }[]) {
   // Responses API: needed for function tools together with reasoning effort on newer models.
   const r = await fetch("https://api.openai.com/v1/responses", {
     method: "POST",
@@ -141,7 +157,10 @@ async function interpret(text: string, inv: unknown[]) {
       instructions: SYSTEM,
       tools: [TOOL],
       tool_choice: "required",
-      input: `Today: ${new Date().toISOString().slice(0, 10)}\nCurrently listed (newest first):\n${JSON.stringify(inv)}\n\nOwner's message:\n${text}`,
+      input: [
+        ...past.map(m => ({ role: m.role, content: m.car_ids.length ? `${m.content}\n[car_ids: ${m.car_ids.join(", ")}]` : m.content })),
+        { role: "user", content: `Today: ${new Date().toISOString().slice(0, 10)}\nCurrently listed (newest first):\n${JSON.stringify(inv)}\n\nOwner's message:\n${text}` },
+      ],
     }),
   });
   if (!r.ok) throw new Error(`OpenAI ${r.status}: ${(await r.text()).slice(0, 300)}`);
@@ -157,21 +176,29 @@ async function onText(chat: number, text: string) {
     const inv = await inventory();
     return say(chat, inv.length ? inv.map((c: any) => `${link(c)}, ${esc(money(c.price))} (${esc(c.status)})`).join("\n") : "No cars listed yet.");
   }
+  if (/^\/(new|reset)\b/i.test(text)) {
+    await db.from("bot_messages").delete().eq("chat_id", chat);
+    return say(chat, "Fresh start. I've forgotten our conversation (the listings are unchanged).");
+  }
   if (/^\/(help|start)\b/i.test(text)) {
     return say(chat, "Text me about cars in plain English and I'll update the website.\n\n" +
       "• <i>Just got a 2017 X P100D, black on white, 37k, FSD, $41,900</i>\n" +
       "• <i>Two more: 2014 S 85 red/tan 91k 12.5k and a 2016 S 90D grey 63k</i>\n" +
       "• <i>The red 85 sold</i>  • <i>Drop the X to 39,900</i>  • <i>Take the last one down</i>\n\n" +
-      "Send photos any time; they go on the newest car. /list shows what's live.");
+      "Send photos any time; they go on the car we're talking about. /list shows what's live, /new starts a fresh conversation.");
   }
   await tg("sendChatAction", { chat_id: chat, action: "typing" });
-  const result = await interpret(text, await inventory());
+  const [inv, past] = await Promise.all([inventory(), history(chat)]);
+  const result = await interpret(text, inv, past);
   const done: string[] = [];
+  const touched: string[] = [];
+  let failed = false;
 
   for (const c of result.new_cars ?? []) {
     const row = clean(c);
     const id = await uniqueId(slug(c));
     const { error } = await db.from("cars").insert({ ...row, id, status: "available", listed_at: new Date().toISOString() });
+    if (error) { failed = true; console.error(error); } else touched.push(id);
     done.push(error ? `✗ Couldn't add ${esc(titleOf(c))}: ${esc(error.message)}`
       : `✓ Listed ${link({ ...c, id })}: ${esc(c.paint ?? "paint?")} over ${esc(c.interior ?? "?")}, ${esc(miles(c.miles))}, ${esc(money(c.price))}${c.fsd ? ", FSD" : ""}${c.fusc ? ", free supercharging" : ""}`);
   }
@@ -180,22 +207,32 @@ async function onText(chat: number, text: string) {
     const patch = clean(rest as Car);
     if (!id || !Object.keys(patch).length) continue;
     const { data, error } = await db.from("cars").update(patch).eq("id", id).select("id,year,model,trim").maybeSingle();
+    if (error || !data) { failed = true; if (error) console.error(error); } else touched.push(id);
     const what = Object.entries(patch).filter(([k]) => k !== "paint_hex").map(([k, v]) => k === "status" ? (v === "hidden" ? "taken down" : `marked ${v}`) : `${k} → ${k === "price" ? money(v as number) : k === "miles" ? miles(v as number) : v}`).join(", ");
     done.push(error || !data ? `✗ Couldn't update ${esc(id)}${error ? ": " + esc(error.message) : " (not found)"}` : `✓ ${link(data)}: ${esc(what)}`);
   }
-  return say(chat, [esc(result.reply), done.join("\n")].filter(Boolean).join("\n\n"));
+  // If anything failed to save, don't let the model's "added it" stand; show only what actually happened.
+  const out = [failed ? "" : esc(result.reply), done.join("\n")].filter(Boolean).join("\n\n") || esc(result.reply);
+  await remember(chat, "user", text);
+  await remember(chat, "assistant", plain(out), touched);
+  return say(chat, out);
 }
 
 async function onPhoto(chat: number, photos: { file_id: string; width: number }[]) {
   const best = photos.reduce((a, b) => (b.width > a.width ? b : a));
   const f = await tg("getFile", { file_id: best.file_id });
   const bin = await (await fetch(`https://api.telegram.org/file/bot${env("TELEGRAM_BOT_TOKEN")}/${f.result.file_path}`)).arrayBuffer();
-  const { data: car } = await db.from("cars").select("id,year,model,trim").neq("status", "hidden").order("listed_at", { ascending: false }).limit(1).maybeSingle();
+  // The car we were just talking about, otherwise the newest listing.
+  const recent = (await history(chat)).reverse().find(m => m.car_ids?.length)?.car_ids?.[0];
+  let car: Car | null = null;
+  if (recent) car = (await db.from("cars").select("id,year,model,trim").eq("id", recent).neq("status", "hidden").maybeSingle()).data;
+  if (!car) car = (await db.from("cars").select("id,year,model,trim").neq("status", "hidden").order("listed_at", { ascending: false }).limit(1).maybeSingle()).data;
   if (!car) return say(chat, "Got the photo, but there's no car to put it on yet. Text me the car first.");
-  const path = `${car.id}/${Date.now()}-${best.file_id.slice(-8)}.jpg`;
+  const path = `${car.id!}/${Date.now()}-${best.file_id.slice(-8)}.jpg`;
   const up = await db.storage.from("car-photos").upload(path, bin, { contentType: "image/jpeg" });
   if (up.error) return say(chat, `Couldn't save that photo: ${esc(up.error.message)}`);
-  await db.rpc("append_car_photo", { p_id: car.id, p_url: db.storage.from("car-photos").getPublicUrl(path).data.publicUrl });
+  await db.rpc("append_car_photo", { p_id: car.id!, p_url: db.storage.from("car-photos").getPublicUrl(path).data.publicUrl });
+  await remember(chat, "assistant", `Photo added to the ${titleOf(car)}.`, [car.id!]);
   return say(chat, `Photo added to the ${link(car)}.`);
 }
 
