@@ -6,8 +6,10 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { HorizontalBlurShader } from 'three/addons/shaders/HorizontalBlurShader.js';
+import { VerticalBlurShader } from 'three/addons/shaders/VerticalBlurShader.js';
 
 export const MODEL = window.EEV_MODEL || {
   url: 'assets/models/model3.glb',
@@ -23,7 +25,8 @@ export const MODEL = window.EEV_MODEL || {
     'wheels.2': { color: '#161616', roughness: 0.9, metalness: 0, map: null },
     'wheels.6': { color: '#8e9297', roughness: 0.32, metalness: 0.85, map: null },
     'wheels.4': { color: '#2a2c2f', roughness: 0.6, metalness: 0.4, map: null },
-    'hub_rf.0': { map: null }, 'hub_rb.0': { map: null }
+    'hub_rf.0': { map: null }, 'hub_rb.0': { map: null },
+    'glass.0': { roughness: 0.03, opacity: 0.72 }, 'glass.1': { roughness: 0.03, opacity: 0.55 }   // crisp dark glass, not milky
   },
   // Driver's eye and look-at point in car space (metres; nose +Z, driver's side +X, ground at 0).
   interior: { eye: [0.36, 1.13, -0.12], look: [0.3, 0.95, 1.6], fov: 64 },
@@ -109,6 +112,72 @@ export function contactShadow(w, d) {
   m.rotation.x = -Math.PI / 2; m.position.y = 0.004; m.renderOrder = -1;
   return m;
 }
+// Ground shadow baked from the real car (an orthographic depth render from below, blurred), so it has
+// proper dark wheel contacts and a soft skirt instead of a round blob. Baked once per renderer.
+export function bakeShadow(renderer, root, size, { blur = 1, steps = 3, darkness = 1.2, pad = 1.35, res = 512 } = {}) {
+  const W = size.x * pad, D = size.z * (1 + (pad - 1) * 0.45);
+  const rh = Math.round(res * D / W);
+  const rt = new THREE.WebGLRenderTarget(res, rh), tmp = new THREE.WebGLRenderTarget(res, rh);
+  const cam = new THREE.OrthographicCamera(-W / 2, W / 2, D / 2, -D / 2, 0, size.y * 0.9);
+  cam.rotation.x = Math.PI / 2;                                   // at ground level, looking up
+  const dm = new THREE.MeshDepthMaterial(); dm.depthTest = dm.depthWrite = false;
+  dm.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('gl_FragColor = vec4( vec3( 1.0 - fragCoordZ ), opacity );', `gl_FragColor = vec4( vec3( 0.0 ), pow( 1.0 - fragCoordZ, 1.6 ) * ${darkness.toFixed(3)} );`); };
+  const sc = new THREE.Scene(), parent = root.parent;
+  sc.add(root); sc.overrideMaterial = dm;
+  const prev = { t: renderer.getRenderTarget(), c: renderer.getClearColor(new THREE.Color()), a: renderer.getClearAlpha() };
+  renderer.setClearColor(0x000000, 0);
+  renderer.setRenderTarget(rt); renderer.clear(); renderer.render(sc, cam);
+  sc.remove(root); if (parent) parent.add(root);
+  const q = new FullScreenQuad(), hb = new THREE.ShaderMaterial(HorizontalBlurShader), vb = new THREE.ShaderMaterial(VerticalBlurShader);
+  for (let i = 0; i < steps; i++) {
+    const b = blur * (i + 1);
+    hb.uniforms.tDiffuse.value = rt.texture; hb.uniforms.h.value = b / res; q.material = hb;
+    renderer.setRenderTarget(tmp); renderer.clear(); q.render(renderer);
+    vb.uniforms.tDiffuse.value = tmp.texture; vb.uniforms.v.value = b / rh; q.material = vb;
+    renderer.setRenderTarget(rt); renderer.clear(); q.render(renderer);
+  }
+  renderer.setRenderTarget(prev.t); renderer.setClearColor(prev.c, prev.a);
+  tmp.dispose(); q.dispose(); hb.dispose(); vb.dispose(); dm.dispose();
+  return { texture: rt.texture, w: W, d: D };
+}
+// Tight contact shadow plus a wide, faint ambient one. Returns a group of planes (each with its own material).
+export function carShadow(renderer, P) {
+  const g = new THREE.Group();
+  const tight = bakeShadow(renderer, P.root, P.size, { blur: 0.8, steps: 2, darkness: 1.5, pad: 1.18 });
+  const wide = bakeShadow(renderer, P.root, P.size, { blur: 3.2, steps: 4, darkness: 1.1, pad: 1.9, res: 256 });
+  [[wide, 0.75], [tight, 0.95]].forEach(([b, o], i) => {
+    const geo = new THREE.PlaneGeometry(b.w, b.d); geo.rotateX(-Math.PI / 2); geo.scale(1, 1, -1);   // depth render was taken from below
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: b.texture, color: 0x000000, transparent: true, opacity: o, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+    m.material.userData.o0 = o; m.position.y = 0.003 + i * 0.001; m.renderOrder = -1 + i * 0.1;
+    g.add(m);
+  });
+  g.userData.isShadow = true;
+  return g;
+}
+// One lighting environment for the lot and the listing view (so a car looks identical in both):
+// a dark studio with long overhead strip lights (the clean lines along the roof and bonnet), a soft
+// overhead panel, side panels and a faint horizon band that draws a crisp line along the doors.
+const ENV_CACHE = new WeakMap();
+export function studioEnvironment(renderer) {
+  if (ENV_CACHE.has(renderer)) return ENV_CACHE.get(renderer);
+  const s = new THREE.Scene();
+  const lum = (v, hex = '#ffffff') => { const m = new THREE.MeshBasicMaterial({ color: hex, side: THREE.DoubleSide, toneMapped: false }); m.color.multiplyScalar(v); return m; };
+  const plane = (w, h, mat, pos, rot = [0, 0, 0]) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(...pos); m.rotation.set(...rot); s.add(m); return m; };
+  const room = new THREE.Mesh(new THREE.BoxGeometry(36, 16, 36), lum(0.05, '#c9d2da')); room.material.side = THREE.BackSide; room.position.y = 6.8; s.add(room);
+  plane(36, 36, lum(0.11, '#b9b6b0'), [0, -1.2, 0], [-Math.PI / 2, 0, 0]);                         // floor
+  [-7.5, -4.5, -1.5, 1.5, 4.5, 7.5].forEach((z, i) => plane(26, 0.55, lum(i === 2 || i === 3 ? 14 : 9, '#f4f8ff'), [0, 7, z], [Math.PI / 2, 0, 0]));   // strips along the row
+  plane(14, 9, lum(1.5, '#eef2f6'), [0, 7.2, 0], [Math.PI / 2, 0, 0]);                              // overhead softbox
+  plane(20, 4.5, lum(1.4, '#f2f4f6'), [17.9, 2.2, 0], [0, -Math.PI / 2, 0]);                        // driver's side panel
+  plane(20, 4.5, lum(0.7, '#f2f4f6'), [-17.9, 2.2, 0], [0, Math.PI / 2, 0]);
+  plane(24, 4, lum(1.0, '#f2f4f6'), [0, 2.4, 17.9], [0, Math.PI, 0]);                               // in front of the nose
+  plane(24, 3, lum(0.35, '#ffe9cf'), [0, 2.0, -17.9]);                                             // warm, behind
+  [[0, 0.25, 17.95, Math.PI], [0, 0.25, -17.95, 0], [17.95, 0.25, 0, -Math.PI / 2], [-17.95, 0.25, 0, Math.PI / 2]]
+    .forEach(([x, y, z, r]) => plane(36, 0.3, lum(2.2), [x, y, z], [0, r, 0]));                    // horizon band
+  const pm = new THREE.PMREMGenerator(renderer);
+  const tex = pm.fromScene(s, ENV_SIGMA).texture; pm.dispose();
+  ENV_CACHE.set(renderer, tex);
+  return tex;
+}
 export const KEY_LIGHT = [4, 7, 5];
 export const ENV_SIGMA = 0.035;
 
@@ -125,8 +194,7 @@ export function createCar3D() {
   canvas.className = 'gl-car';
 
   const scene = new THREE.Scene();
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), ENV_SIGMA).texture;
+  scene.environment = studioEnvironment(renderer);
   const key = new THREE.DirectionalLight(0xffffff, 1.4); key.position.set(...KEY_LIGHT); scene.add(key);
   const camera = new THREE.PerspectiveCamera(FOV, 1.6, 0.05, 200);
   const rig = new THREE.Group(); scene.add(rig);           // spins; holds car + contact shadow
@@ -141,7 +209,7 @@ export function createCar3D() {
       const P = prepareCar(gltf.scene);
       rig.add(P.root);
       state.height = P.height; state.radius = P.radius;
-      rig.add(contactShadow(P.size.x * 1.25, P.size.z * 1.35));
+      rig.add(carShadow(renderer, P));
       state.mats = P.mats;
       const car = gltf.scene;
       state.car = car;
