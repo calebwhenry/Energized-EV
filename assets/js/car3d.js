@@ -227,10 +227,10 @@ export function createCar3D() {
     const fill0 = STAGE_FILL * off.length() / place(from.w / from.h, az0, el0, STAGE_FILL);
     toFixed(); state.stage = null;
     if (!toEl || reduce) { rig.rotation.y = 0; canvas.remove(); return; }
-    const b = rectOf(toEl), t0 = performance.now();
+    const t0 = performance.now();
     let daz = CARD_AZ - az0; daz = Math.atan2(Math.sin(daz), Math.cos(daz));
     for (;;) {
-      const k = Math.min(1, (performance.now() - t0) / FLIGHT), e = ease(k);
+      const k = Math.min(1, (performance.now() - t0) / FLIGHT), e = ease(k), b = rectOf(toEl);  // re-measured every frame
       const r = { x: lerp(from.x, b.x, e), y: lerp(from.y, b.y, e), w: lerp(from.w, b.w, e), h: lerp(from.h, b.h, e) };
       rig.rotation.y = lerp(yaw0, yawEnd, e);                        // reverse spin back into the card
       rig.position.y = Math.sin(Math.PI * e) * 0.1 * state.height;

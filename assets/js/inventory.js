@@ -102,7 +102,9 @@
   async function openDetail(c, fromBtn) {
     if (!detail || busy) return;
     busy = true;
+    document.documentElement.classList.add('detail-open');
     if (current && current.id !== c.id) await closeDetail(true);
+    document.documentElement.classList.add('detail-open');
     current = c;
     const mediaEl = fromBtn && fromBtn.querySelector('[data-media]');
     // Wait for the model (and card renders) so the flight starts from the real car.
@@ -113,7 +115,7 @@
     fillPanel(c, en && en.credit);
     const fb = detail.querySelector('[data-fallback]');
     fb.hidden = !!en; fb.innerHTML = en ? '' : (mediaEl ? mediaEl.innerHTML : '');
-    document.body.classList.add('detail-open');
+    document.documentElement.classList.add('detail-open');
     detail.setAttribute('aria-hidden', 'false');
     detail.classList.remove('is-closing');
     detail.classList.add('is-open', 'is-entering');
@@ -143,7 +145,7 @@
     if (mediaEl) mediaEl.classList.remove('is-flying');
     detail.classList.remove('is-open', 'is-closing', 'is-entering');
     detail.setAttribute('aria-hidden', 'true');
-    document.body.classList.remove('detail-open');
+    document.documentElement.classList.remove('detail-open');
     if (!swap) btn && btn.focus({ preventScroll: true });
   }
 
