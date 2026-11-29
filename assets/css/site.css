@@ -256,8 +256,6 @@ section{position:relative}
 .car-media img.render{object-fit:cover;transition:opacity .6s var(--ease-s),transform .6s var(--ease)}
 .car-media img.render.is-new{opacity:0}
 .car:hover .car-media img.render{transform:scale(1.04)}
-.render-host{position:fixed;inset:0;opacity:0;pointer-events:none;z-index:-1}
-.render-host iframe,.d-viewer iframe{width:100%;height:100%;border:0;display:block}
 body.detail-open{overflow:hidden}
 .detail{position:fixed;inset:0;z-index:-1;opacity:0;pointer-events:none;background:var(--bg);display:flex;flex-direction:column;transition:opacity .45s var(--ease-s)}
 .detail.is-open{z-index:60;opacity:1;pointer-events:auto}
@@ -270,8 +268,6 @@ body.detail-open{overflow:hidden}
 .d-grid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.75fr) minmax(360px,1fr)}
 .d-stage{position:relative;overflow:hidden;background:radial-gradient(80% 70% at 50% 52%,#2b3136 0%,#14181b 52%,#060708 100%)}
 .d-stage::before{content:"";position:absolute;left:12%;right:12%;top:52%;height:16%;background:radial-gradient(closest-side,rgba(56,214,255,.10),transparent);pointer-events:none}
-.d-viewer{position:absolute;inset:0;transition:opacity .35s var(--ease-s)}
-.is-entering .d-viewer{opacity:0;transition:none}
 .spec{display:grid;grid-template-columns:auto minmax(0,1fr);margin:8px 0 0;border-top:1px solid var(--line)}
 .spec dt,.spec dd{margin:0;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
 .spec dt{color:var(--muted);padding-right:16px}
@@ -280,7 +276,8 @@ body.detail-open{overflow:hidden}
 .d-views button{min-height:40px;padding:0 16px;border-radius:999px;border:0;background:none;color:rgb(var(--fg)/.75);cursor:pointer;font-size:14px;white-space:nowrap;transition:background .2s,color .2s}
 .d-views button:hover{color:#fff}
 .d-views button[aria-pressed=true]{background:#fff;color:#000}
-.d-hint,.d-note{position:absolute;top:18px;margin:0;font:500 11px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:rgb(var(--fg)/.45);z-index:2;pointer-events:none}
+.d-hint,.d-note{position:absolute;top:18px;margin:0;font:500 11px/1.5 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:rgb(var(--fg)/.45);z-index:2;pointer-events:none}
+.d-note a{pointer-events:auto}
 .d-hint{left:var(--gut)}.d-note{right:20px;max-width:46%;text-align:right}
 .d-panel{overflow-y:auto;padding:32px clamp(24px,3vw,44px) 48px;border-left:1px solid var(--line);display:flex;flex-direction:column;gap:14px;outline:none}
 .d-panel>*{transition:opacity .6s var(--ease),transform .6s var(--ease)}
@@ -292,10 +289,18 @@ body.detail-open{overflow:hidden}
 .d-ctas{margin-top:6px}
 .d-photos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .d-photos img{border-radius:12px;aspect-ratio:4/3;object-fit:cover}
-.flyer{position:fixed;z-index:70;transform-origin:0 0;pointer-events:none;display:grid;place-items:center;overflow:hidden;will-change:transform}
-.flyer img{width:100%;height:100%;object-fit:cover}
-.flyer svg{width:84%;height:auto}
-.viewer-fail{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--muted)}
+.gl-car{display:block;touch-action:none}
+.gl-fly{position:fixed;inset:0;width:100vw;height:100vh;z-index:70;pointer-events:none}
+.gl-stage{position:absolute;inset:0;width:100%;height:100%;z-index:1;cursor:grab}
+.gl-stage:active{cursor:grabbing}
+.d-stage{touch-action:none}
+.car-media.is-flying>img,.car-media.is-flying>svg{visibility:hidden}
+.car-load{position:absolute;inset:auto 14px 14px auto;width:22px;height:22px;border-radius:50%;border:2px solid rgba(255,255,255,.15);border-top-color:var(--accent);opacity:0;transition:opacity .2s}
+.car.is-loading .car-load{opacity:1;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.d-fallback{position:absolute;inset:0;display:grid;place-items:center;padding:8%}
+.d-fallback img,.d-fallback svg{width:100%;height:auto;max-height:100%;object-fit:contain}
+.d-note a{color:inherit;text-decoration:underline}
 @media (max-width:960px){
   .d-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:min(56vh,520px) auto;overflow-y:auto}
   .d-panel{overflow:visible;border-left:0;border-top:1px solid var(--line)}
