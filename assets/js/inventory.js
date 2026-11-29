@@ -172,7 +172,7 @@
       Object.assign(fly.style, { left: a.left + 'px', top: a.top + 'px', width: a.width + 'px', height: a.height + 'px' });
       document.body.appendChild(fly);
       src.style.visibility = 'hidden';
-      const w = Math.min(s.width * 0.98, s.height * 1.6 * 0.98), h = w / 1.6;
+      const w = s.width, h = w / 1.6;
       const tx = s.left + (s.width - w) / 2 - a.left, ty = s.top + (s.height - h) / 2 - a.top;
       const anim = fly.animate([
         { transform: 'translate(0,0) scale(1)', borderRadius: '22px 22px 0 0' },
@@ -241,8 +241,9 @@
         const prev = current;
         for (const c of cars) {
           if (renders[c.id] || (c.photos && c.photos.length)) continue;
-          await applyCar(c); await look(FRONT34, distFor(1.6)); await wait(140);
-          const url = await shot(800, 500); if (!url) continue;
+          const a = V.host.clientWidth / Math.max(1, V.host.clientHeight) || 1.6;
+          await applyCar(c); await look(FRONT34, distFor(a), 0.01); await wait(260);
+          const url = await shot(900, Math.round(900 / a)); if (!url) continue;
           renders[c.id] = url;
           document.querySelectorAll(`.car[data-id="${CSS.escape(c.id)}"] [data-media]`).forEach(m => {
             const old = m.querySelector('.sil'); if (!old) return;

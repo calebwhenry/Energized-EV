@@ -253,7 +253,7 @@ section{position:relative}
 
 /* 3D detail view */
 .car-3d{position:absolute;top:12px;right:12px;font:500 11px var(--mono);letter-spacing:.12em;padding:6px 9px;border-radius:999px;border:1px solid rgba(56,214,255,.5);color:var(--accent);background:rgba(6,7,8,.6)}
-.car-media img.render{object-fit:contain;transition:opacity .6s var(--ease-s),transform .6s var(--ease)}
+.car-media img.render{object-fit:cover;transition:opacity .6s var(--ease-s),transform .6s var(--ease)}
 .car-media img.render.is-new{opacity:0}
 .car:hover .car-media img.render{transform:scale(1.04)}
 .render-host{position:fixed;inset:0;opacity:0;pointer-events:none;z-index:-1}
@@ -289,7 +289,7 @@ body.detail-open{overflow:hidden}
 .d-photos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .d-photos img{border-radius:12px;aspect-ratio:4/3;object-fit:cover}
 .flyer{position:fixed;z-index:70;transform-origin:0 0;pointer-events:none;display:grid;place-items:center;overflow:hidden;will-change:transform}
-.flyer img{width:100%;height:100%;object-fit:contain}
+.flyer img{width:100%;height:100%;object-fit:cover}
 .flyer svg{width:84%;height:auto}
 .viewer-fail{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--muted)}
 @media (max-width:960px){
