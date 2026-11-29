@@ -257,7 +257,7 @@ section{position:relative}
 .car-media img.render{object-fit:cover;transition:opacity .6s var(--ease-s),transform .6s var(--ease)}
 .car-media img.render.is-new{opacity:0}
 .car:hover .car-media img.render{transform:scale(1.04)}
-html.detail-open,html.detail-open body{overflow:hidden;overscroll-behavior:none}
+html.detail-open{overflow:hidden;overscroll-behavior:none}  /* html only: hiding body overflow would break the lot's sticky stage */
 .detail{position:fixed;inset:0;z-index:-1;opacity:0;pointer-events:none;background:var(--bg);display:flex;flex-direction:column;transition:opacity .45s var(--ease-s)}
 .detail.is-open{z-index:60;opacity:1;pointer-events:auto}
 .detail.is-open.is-closing{opacity:0}
