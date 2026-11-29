@@ -25,7 +25,7 @@ To go live, replace the file (or point `DATA_URL` in `inventory.js` at an API re
   "notes": "…", "photos": ["https://…/front.jpg"] }
 ```
 
-Cars without photos show a paint-coloured side profile. Sold cars are hidden from the home page preview.
+Card images are 3D renders of each car; a paint-coloured side profile shows until they finish loading. Sold cars are hidden from the home page preview.
 
 ## 3D cars
 `assets/js/car3d.js` is a Three.js engine (loaded only on pages with inventory). It renders every card image from the real model, and when a car is selected it flies the live model out of its card into the listing view: the car spins, its reflections update every frame and its lights switch on as it reaches full size. The same canvas then becomes the orbit viewer (drag, zoom, Front/Side/Rear/Spin).
@@ -34,7 +34,7 @@ Per listing, `paintHex` sets the paint (finish inferred from the paint name), `c
 
 **Current model:** placeholder "Tesla 2018 Model 3" by Ameer Studio ([Sketchfab](https://sketchfab.com/3d-models/tesla-2018-model-3-5ef9b845aaf44203b6d04e2c677e444f)), licensed CC BY 4.0. The credit is shown in the listing view and must stay while this model is used. The file was optimised from 22.7 MB to 5 MB (meshopt geometry, WebP textures, light simplification).
 
-**Swapping in purchased Model S / Model X files:** optimise the GLB (`gltf-transform` with meshopt + WebP), put it in `assets/models/`, then update `MODEL` at the top of `car3d.js`: `url`, `length`, `yaw` (so the nose points at +X), and the material-name patterns for `paint`, `calipers`, `seats` and `lights`. Separate S and X files can be chosen per listing by `model`.
+**Swapping in purchased Model S / Model X files:** optimise the GLB (`gltf-transform` with meshopt + WebP), put it in `assets/models/`, then update `MODEL` at the top of `car3d.js`: `url`, `length`, `yaw` (so the nose points at +X), and the material-name patterns for `paint`, `calipers`, `seats` and `lights`. Using separate S and X files means adding a second `MODEL` entry chosen by each listing's `model` (a small change in `car3d.js`).
 
 ## Notes
 - Photos load from the current GoDaddy image CDN (`img1.wsimg.com`). Download them into `assets/img/` before cancelling the GoDaddy site.
