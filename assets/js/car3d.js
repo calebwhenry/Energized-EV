@@ -12,7 +12,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 export const MODEL = window.EEV_MODEL || {
   url: 'assets/models/model3.glb',
   length: 4.69,                                  // metres, bumper to bumper
-  yaw: Math.PI,                                  // radians to turn the file so the nose points at +X
+  yaw: Math.PI,                                  // radians to turn the file so the nose points at +Z
   paint: /^primary$/,                            // material names (exact file names) recoloured per listing
   calipers: /^hub_r[fb]\.0$/,
   seats: /^Seat_Leather_white|^Putih/,
@@ -24,13 +24,13 @@ export const MODEL = window.EEV_MODEL || {
     'wheels.4': { color: '#2a2c2f', roughness: 0.6, metalness: 0.4, map: null },
     'hub_rf.0': { map: null }, 'hub_rb.0': { map: null }
   },
-  // Driver's eye and look-at point in car space (metres; nose +X, left side -Z, ground at 0).
-  interior: { eye: [-0.12, 1.13, -0.36], look: [1.6, 0.95, -0.3], fov: 64 },
+  // Driver's eye and look-at point in car space (metres; nose +Z, driver's side +X, ground at 0).
+  interior: { eye: [0.36, 1.13, -0.12], look: [0.3, 0.95, 1.6], fov: 64 },
   lights: /front_light|rear_light|light_pantulan|pantulans|breaklight|^LCDs|light_night/,
   credit: '3D model: <a href="https://sketchfab.com/3d-models/tesla-2018-model-3-5ef9b845aaf44203b6d04e2c677e444f" target="_blank" rel="noopener">Tesla 2018 Model 3</a> by Ameer Studio, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>'
 };
 const DRACO = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
-const FOV = 30, CARD_AZ = 0.78, CARD_EL = 0.16, STAGE_EL = 0.13; // azimuth 0 = side view, +PI/2 = nose-on
+const FOV = 30, CARD_AZ = 0.78, CARD_EL = 0.16, STAGE_EL = 0.13; // camera azimuth around the car: 0 = nose-on, PI/2 = driver's side
 const INTERIOR = { black: '#141414', white: '#d8d5ce', cream: '#d8d5ce', tan: '#8a5a36', grey: '#56585c', gray: '#56585c' };
 const ease = k => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
 const easeOut = k => 1 - Math.pow(1 - k, 3);
@@ -295,7 +295,7 @@ export function createCar3D() {
   function view(name) {
     if (!state.controls || state.inside || state.busy) return;
     const t = state.controls.target, sph = new THREE.Spherical().setFromVector3(camera.position.clone().sub(t));
-    const goal = { front: CARD_AZ, side: 0, rear: -CARD_AZ, nose: Math.PI / 2 }[name] ?? CARD_AZ;
+    const goal = { front: CARD_AZ, side: Math.PI / 2, rear: Math.PI - CARD_AZ, nose: 0 }[name] ?? CARD_AZ;
     let d = goal + rig.rotation.y - sph.theta; d = Math.atan2(Math.sin(d), Math.cos(d));
     const th0 = sph.theta, ph0 = sph.phi, r0 = sph.radius, r1 = state.extDist || r0;
     return run(reduce ? 1 : 1000, k => {

@@ -34,7 +34,7 @@ Per listing, `paintHex` sets the paint (finish inferred from the paint name), `c
 
 **Current model:** placeholder "Tesla 2018 Model 3" by Ameer Studio ([Sketchfab](https://sketchfab.com/3d-models/tesla-2018-model-3-5ef9b845aaf44203b6d04e2c677e444f)), licensed CC BY 4.0. The credit is shown in the listing view and must stay while this model is used. The file was optimised from 22.7 MB to 5 MB (meshopt geometry, WebP textures, light simplification).
 
-**Swapping in purchased Model S / Model X files:** optimise the GLB (`gltf-transform` with meshopt + WebP), put it in `assets/models/`, then update `MODEL` at the top of `car3d.js`: `url`, `length`, `yaw` (so the nose points at +X), and the material-name patterns for `paint`, `calipers`, `seats` and `lights`. Using separate S and X files means adding a second `MODEL` entry chosen by each listing's `model` (a small change in `car3d.js`).
+**Swapping in purchased Model S / Model X files:** optimise the GLB (`gltf-transform` with meshopt + WebP), put it in `assets/models/`, then update `MODEL` at the top of `car3d.js`: `url`, `length`, `yaw` (so the nose points at +Z), and the material-name patterns for `paint`, `calipers`, `seats` and `lights`. Using separate S and X files means adding a second `MODEL` entry chosen by each listing's `model` (a small change in `car3d.js`).
 
 ## Notes
 - Photos load from the current GoDaddy image CDN (`img1.wsimg.com`). Download them into `assets/img/` before cancelling the GoDaddy site.
