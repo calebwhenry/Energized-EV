@@ -15,7 +15,8 @@ export const MODEL = window.EEV_MODEL || {
   yaw: Math.PI,                                  // radians to turn the file so the nose points at +Z
   paint: /^primary$/,                            // material names (exact file names) recoloured per listing
   calipers: /^hub_r[fb]\.0$/,
-  seats: /^Seat_Leather_white|^Putih/,
+  seats: /^Seat_Leather_white/,
+  trim: /^Putih/,                                // headliner, pillars and door panels
   // Per-material corrections for this file (its wheel textures render white in three.js).
   fixes: {
     'wheels.3': { color: '#121212', roughness: 0.92, metalness: 0, map: null },
@@ -55,7 +56,7 @@ export function createCar3D() {
   const key = new THREE.DirectionalLight(0xffffff, 1.4); key.position.set(4, 7, 5); scene.add(key);
   const camera = new THREE.PerspectiveCamera(FOV, 1.6, 0.05, 200);
   const rig = new THREE.Group(); scene.add(rig);           // spins; holds car + contact shadow
-  const state = { ready: null, car: null, radius: 2.6, height: 1.45, mats: { paint: [], calipers: [], seats: [], lights: [] }, alive: 0, mode: 'idle', stage: null, controls: null, raf: 0 };
+  const state = { ready: null, car: null, radius: 2.6, height: 1.45, mats: { paint: [], calipers: [], seats: [], trim: [], lights: [] }, alive: 0, mode: 'idle', stage: null, controls: null, raf: 0 };
 
   /* ---------- loading ---------- */
   state.ready = new Promise((resolve, reject) => {
@@ -94,6 +95,7 @@ export function createCar3D() {
             state.mats.paint.push(p); seen.add(p);
           } else if (MODEL.calipers.test(n)) state.mats.calipers.push(m);
           else if (MODEL.seats.test(n)) state.mats.seats.push(m);
+          else if (MODEL.trim && MODEL.trim.test(n)) state.mats.trim.push(m);
           if (MODEL.lights.test(n) && m.emissive) { m.userData.e0 = m.emissiveIntensity || 1; if (m.emissive.getHex() === 0) m.emissive.set(0xffffff); state.mats.lights.push(m); }
         });
       });
@@ -126,6 +128,8 @@ export function createCar3D() {
     state.mats.calipers.forEach(m => m.color && m.color.set(cal));
     const seat = /^#[0-9a-f]{6}$/i.test(c.interiorHex || '') ? c.interiorHex : (INTERIOR[String(c.interior || '').toLowerCase()] || null);
     if (seat) state.mats.seats.forEach(m => m.color && m.color.set(seat));
+    const trim = { black: '#2b2b2d', white: '#dcd9d2', cream: '#dcd9d2', tan: '#d2cbbd', grey: '#4f5154', gray: '#4f5154' }[String(c.interior || '').toLowerCase()] || '#2b2b2d';
+    state.mats.trim.forEach(m => m.color && m.color.set(trim));
   }
   // 0 = asleep (card), 1 = alive (listing): reflections, exposure and lights all wake up together.
   function setAlive(k) {
