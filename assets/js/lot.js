@@ -202,7 +202,8 @@ export function mountLot(section, { onSelect, describe }) {
       v.set(o.root.position.x, proto.size.y + 0.42 + o.lift * 0.28, o.root.position.z + 0.3).project(camera);
       const x = (v.x + 1) / 2 * w, y = (1 - v.y) / 2 * h;
       const show = v.z < 1 && !o.hidden && x > -150 && x < w + 150 && y > 150;
-      o.label.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) translate(-50%,-100%)`;
+      const half = (o.lw || (o.lw = o.label.offsetWidth || 200)) / 2 + 8, lx = Math.min(w - half, Math.max(half, x));   // keep cards on screen
+      o.label.style.transform = `translate3d(${lx.toFixed(1)}px,${y.toFixed(1)}px,0) translate(-50%,-100%)`;
       o.label.style.opacity = show ? '1' : '0';
       o.label.style.pointerEvents = show ? 'auto' : 'none';
     });
