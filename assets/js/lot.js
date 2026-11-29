@@ -67,11 +67,12 @@ export function mountLot(section, { onSelect, describe }) {
   sign.position.set(-1.2, 2.7, WALL_Z + 0.02); world.add(sign);
   const fixtures = new THREE.Group(); world.add(fixtures);
 
+  let CAR_Z = 0;
   function layoutGround(n) {
     fixtures.clear();
     for (let i = -1; i <= n; i++) {
-      const line = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.006, 5.6), lineMat);   // bay lines run out from the wall
-      line.position.set((i + 0.5) * STALL, 0.003, WALL_Z + 3.1); fixtures.add(line);
+      const line = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.006, 5.3), lineMat);   // bay lines at the same angle as the cars
+      line.position.set((i + 0.5) * STALL, 0.003, CAR_Z); line.rotation.y = CAR_YAW; fixtures.add(line);
       if (i >= 0 && i % 3 === 1) {                                                    // roll-up doors every few bays
         const d = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.6), doorMat);
         d.position.set(i * STALL, 1.8, WALL_Z + 0.015); fixtures.add(d);
@@ -104,12 +105,13 @@ export function mountLot(section, { onSelect, describe }) {
 
   function setCars(list) {
     st.list = list;
+    CAR_Z = WALL_Z + 0.75 + proto.size.z / 2;
     st.cars.forEach(o => { world.remove(o.root); o.label.remove(); });
     pick.clear(); st.cars = []; st.hover = null; labelsEl.innerHTML = '';
     list.forEach((c, i) => {
       const root = new THREE.Group();
       const car = makeCar(c); root.add(car);
-      root.position.set(i * STALL, 0, WALL_Z + 0.75 + proto.size.z / 2);
+      root.position.set(i * STALL, 0, CAR_Z);
       root.rotation.y = CAR_YAW;
       world.add(root);
       const hit = new THREE.Mesh(new THREE.BoxGeometry(proto.size.x * 0.92, proto.size.y, proto.size.z * 0.96), new THREE.MeshBasicMaterial({ visible: false }));
@@ -122,7 +124,7 @@ export function mountLot(section, { onSelect, describe }) {
       label.addEventListener('pointerenter', () => setHover(i));
       label.addEventListener('pointerleave', () => setHover(null));
       labelsEl.appendChild(label);
-      st.cars.push({ c, root, car, hit, label, lift: 0, hidden: false });
+      st.cars.push({ c, root, car, hit, label, lift: 0, pull: 0, hidden: false });
     });
     st.x0 = 0; st.x1 = Math.max(0, (list.length - 1) * STALL);
     section.style.setProperty('--lot-scroll', Math.round(Math.max(1, list.length - 1) * 260) + 'px');
@@ -152,6 +154,21 @@ export function mountLot(section, { onSelect, describe }) {
   new ResizeObserver(resize).observe(sticky);
   addEventListener('scroll', () => { st.target = scrollTarget(); invalidate(); }, { passive: true });
   new IntersectionObserver(es => { st.visible = es[0].isIntersecting; if (st.visible) invalidate(); }).observe(sticky);
+  // Sideways scrolling (trackpads, shift+wheel, horizontal swipes) drives along the row like vertical scrolling.
+  sticky.addEventListener('wheel', e => {
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+    e.preventDefault();
+    scrollBy(0, e.deltaX * (e.deltaMode === 1 ? 32 : 1));
+  }, { passive: false });
+  let touch = null;
+  sticky.addEventListener('touchstart', e => { const t = e.touches[0]; touch = { x: t.clientX, y: t.clientY, axis: null }; }, { passive: true });
+  sticky.addEventListener('touchmove', e => {
+    if (!touch) return;
+    const t = e.touches[0], dx = t.clientX - touch.x, dy = t.clientY - touch.y;
+    if (!touch.axis && Math.hypot(dx, dy) > 8) touch.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+    if (touch.axis === 'x') { e.preventDefault(); scrollBy(0, -dx * 1.4); touch.x = t.clientX; touch.y = t.clientY; }
+  }, { passive: false });
+  sticky.addEventListener('touchend', () => { touch = null; }, { passive: true });
 
   /* ---------- hover + select (tight boxes so near cars don't steal far ones) ---------- */
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -191,6 +208,7 @@ export function mountLot(section, { onSelect, describe }) {
       o.lift = reduce ? goal : o.lift + (goal - o.lift) * 0.18;
       if (Math.abs(goal - o.lift) > 0.002) moving = true; else o.lift = goal;
       o.car.position.y = o.lift * 0.28;
+      o.car.position.z = o.pull || 0;
       o.car.scale.setScalar(1 + o.lift * 0.04);
       const shadow = o.car.children[o.car.children.length - 1];
       shadow.position.y = 0.004 - o.lift * 0.28; shadow.material.opacity = 1 - o.lift * 0.4;
@@ -223,6 +241,27 @@ export function mountLot(section, { onSelect, describe }) {
       }
     };
   }
+  // Drive the car straight out of its bay (in the lot itself, so the car in front still hides it correctly)
+  // until it's clear of its neighbours; the flight takes over from there. parkIn() is the reverse.
+  const PULL = 3.7;
+  const ease = k => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
+  function drive(id, from, to, ms) {
+    const o = st.cars.find(x => x.c.id === id); if (!o) return Promise.resolve();
+    if (reduce) { o.pull = to; invalidate(); return Promise.resolve(); }
+    return new Promise(res => {
+      const t0 = performance.now();
+      const step = () => {
+        const k = Math.min(1, (performance.now() - t0) / ms);
+        o.pull = lerp(from, to, ease(k));
+        o.car.position.z = o.pull; placeCamera(); renderer.render(scene, camera);
+        if (k < 1) requestAnimationFrame(step); else { invalidate(); res(); }
+      };
+      requestAnimationFrame(step);
+    });
+  }
+  const pullOut = id => drive(id, 0, PULL, 650);
+  const parkIn = id => drive(id, PULL, 0, 750);
+  function setPull(id, v) { const o = st.cars.find(x => x.c.id === id); if (o) { o.pull = v; o.car.position.z = v; } }
   function hide(id, on) {
     const o = st.cars.find(x => x.c.id === id); if (!o) return;
     o.hidden = on; o.car.visible = !on;
@@ -231,5 +270,5 @@ export function mountLot(section, { onSelect, describe }) {
   }
 
   const ready = loaded.then(() => { st.ready = true; resize(); });
-  return { ready, setCars: list => ready.then(() => setCars(list)), poseFor, hide, invalidate };
+  return { ready, setCars: list => ready.then(() => setCars(list)), poseFor, hide, pullOut, parkIn, setPull, invalidate };
 }

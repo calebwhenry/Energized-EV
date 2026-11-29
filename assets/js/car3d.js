@@ -199,6 +199,31 @@ export function createCar3D() {
     rig.rotation.y = 0;
     attach(stageEl);
   }
+  // From the driver's seat straight back to the parking spot in one motion: the camera rises out through
+  // the glass roof while the car shrinks, spins back the other way and lands where it was parked.
+  async function flyInsideOut(pose) {
+    const from = rectOf(state.stage);
+    const p0 = camera.position.clone(), t0v = (state.controls ? state.controls.target : target()).clone(), f0 = camera.fov;
+    const yaw0 = rig.rotation.y, yawEnd = Math.round(yaw0 / (Math.PI * 2)) * Math.PI * 2 - Math.PI * 2;
+    toFixed(); state.stage = null; state.inside = false;
+    const DUR = 2300, t0 = performance.now(), up = state.height + 1.8;
+    for (;;) {
+      const k = Math.min(1, (performance.now() - t0) / DUR), e = ease(k), u = 1 - e, b = pose.rect(), B = pose.cam();
+      const r = { x: lerp(from.x, b.x, e), y: lerp(from.y, b.y, e), w: lerp(from.w, b.w, e), h: lerp(from.h, b.h, e) };
+      const ctrl = new THREE.Vector3((p0.x + B.pos.x) * 0.35, Math.max(up, B.pos.y + 1), (p0.z + B.pos.z) * 0.35);
+      camera.position.set(u * u * p0.x + 2 * u * e * ctrl.x + e * e * B.pos.x, u * u * p0.y + 2 * u * e * ctrl.y + e * e * B.pos.y, u * u * p0.z + 2 * u * e * ctrl.z + e * e * B.pos.z);
+      const tl = t0v.clone().lerp(B.target, ease(Math.min(1, k * 1.25)));
+      camera.fov = lerp(f0, B.fov, e); camera.aspect = r.w / r.h; camera.updateProjectionMatrix();
+      camera.lookAt(tl);
+      rig.rotation.y = lerp(yaw0, yawEnd, ease(Math.max(0, (k - 0.25) / 0.75)));   // spin starts once we're clear of the cabin
+      setAlive(lerp(1, LOT_ALIVE, e));
+      draw(r);
+      if (k >= 1) break;
+      await frame();
+    }
+    rig.rotation.y = 0;
+    canvas.remove();
+  }
   async function flyCamOut(pose) {
     const from = rectOf(state.stage);
     const A = { pos: camera.position.clone(), target: (state.controls ? state.controls.target : target()).clone(), fov: camera.fov };
@@ -289,8 +314,8 @@ export function createCar3D() {
 
   async function flyOut(toEl) {
     if (!state.stage) return;
+    if (toEl && toEl.cam && !reduce) return state.inside ? flyInsideOut(toEl) : flyCamOut(toEl);
     if (state.inside) await interior(false, 900);
-    if (toEl && toEl.cam && !reduce) return flyCamOut(toEl);
     const from = rectOf(state.stage), t = target();
     const off = camera.position.clone().sub(t);
     const az0 = Math.atan2(off.x, off.z), el0 = Math.asin(Math.min(1, Math.max(-1, off.y / off.length())));

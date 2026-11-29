@@ -140,6 +140,7 @@
     const stage = detail.querySelector('[data-stage]');
     if (en) {
       if (mediaEl) mediaEl.classList.add('is-flying');
+      if (useLot && fromBtn === 'lot') await lot.pullOut(c.id);                  // drive out of the bay first
       const from = useLot ? (fromBtn === 'lot' ? lot.poseFor(c.id) : null) : mediaEl;
       if (useLot) lot.hide(c.id, true);
       const flight = en.flyIn(c, from, stage);
@@ -159,10 +160,13 @@
     if (mediaEl) mediaEl.classList.add('is-flying');
     const en = enginePromise ? await enginePromise.catch(() => null) : null;
     const useLot = lotOn();
+    if (useLot && !swap) lot.setPull(c.id, 3.7);                                   // land just in front of the bay…
     const to = swap ? null : useLot ? lot.poseFor(c.id) : mediaEl;
     const back = en ? en.flyOut(to) : wait(reduce ? 0 : 380);
     await Promise.all([back, wait(reduce ? 0 : 420)]);
     if (lot) lot.hide(c.id, false);
+    if (useLot && !swap) await lot.parkIn(c.id);                                    // …then reverse into it
+    else if (lot) lot.setPull(c.id, 0);
     if (mediaEl) mediaEl.classList.remove('is-flying');
     detail.classList.remove('is-open', 'is-closing', 'is-entering');
     detail.setAttribute('aria-hidden', 'true');
