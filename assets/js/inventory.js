@@ -44,6 +44,7 @@
     <div class="car-body"><div class="car-row"><h3>${esc(title(c))}</h3><span class="p">${esc(money(c.price))}</span></div>
     <span class="m">${esc(c.paint)} over ${esc(c.interior)}, ${esc(miles(c.miles))}</span><div class="tags">${tags(c)}</div></div></button>`;
 
+  const lotLabel = c => `<span class="ll-top"><span class="ll-status ${esc(c.status || 'available')}">${esc(c.status || 'available')}</span><span class="ll-price">${esc(money(c.price))}</span></span><b>${esc(title(c))}</b><span class="ll-meta">${esc(c.paint)}, ${esc(miles(c.miles))}</span>`;
   const grids = [...document.querySelectorAll('[data-inventory]')];
   if (!grids.length) return;
   const isPage = !!document.querySelector('[data-filters]');
@@ -110,6 +111,9 @@
       ${c.photos && c.photos.length ? `<div class="d-photos">${c.photos.map(p => `<img src="${esc(p)}" alt="Photo of the ${esc(title(c))}" loading="lazy">`).join('')}</div>` : ''}`;
   }
   const cardFor = c => c && document.querySelector(`.car[data-id="${CSS.escape(c.id)}"]`);
+  // Parking-lot view (inventory page). `lot` is the mounted 3D lot; null while the list view is showing.
+  let lot = null, viewMode = 'lot';
+  const lotOn = () => !!lot && viewMode === 'lot';
 
   async function openDetail(c, fromBtn) {
     if (!detail || (current && current.id === c.id)) return;
@@ -117,12 +121,15 @@
     if (current) await closeDetail(true);
     lock(true);
     current = c;
-    const mediaEl = fromBtn && fromBtn.querySelector('[data-media]');
+    const useLot = lotOn();
+    const mediaEl = !useLot && fromBtn && fromBtn.querySelector ? fromBtn.querySelector('[data-media]') : null;
     // Wait for the model (and card renders) so the flight starts from the real car.
     let en = null;
-    fromBtn && fromBtn.classList.add('is-loading');
-    try { en = await engine(); await rendering; } catch (e) { en = null; }
-    fromBtn && fromBtn.classList.remove('is-loading');
+    if (mediaEl) fromBtn.classList.add('is-loading');
+    if (useLot) document.querySelector('[data-lot]').classList.add('is-loading');
+    try { en = await engine(); if (!useLot) await rendering; } catch (e) { en = null; }
+    if (mediaEl) fromBtn.classList.remove('is-loading');
+    if (useLot) document.querySelector('[data-lot]').classList.remove('is-loading');
     fillPanel(c, en && en.credit);
     const fb = detail.querySelector('[data-fallback]');
     fb.hidden = !!en; fb.innerHTML = en ? '' : (mediaEl ? mediaEl.innerHTML : '');
@@ -133,7 +140,9 @@
     const stage = detail.querySelector('[data-stage]');
     if (en) {
       if (mediaEl) mediaEl.classList.add('is-flying');
-      const flight = en.flyIn(c, mediaEl, stage);
+      const from = useLot ? (fromBtn === 'lot' ? lot.poseFor(c.id) : null) : mediaEl;
+      if (useLot) lot.hide(c.id, true);
+      const flight = en.flyIn(c, from, stage);
       setTimeout(() => detail.classList.remove('is-entering'), reduce ? 0 : 380);
       await flight;
       if (mediaEl) mediaEl.classList.remove('is-flying');
@@ -149,8 +158,11 @@
     detail.classList.add('is-closing');
     if (mediaEl) mediaEl.classList.add('is-flying');
     const en = enginePromise ? await enginePromise.catch(() => null) : null;
-    const back = en ? en.flyOut(swap ? null : mediaEl) : wait(reduce ? 0 : 380);
+    const useLot = lotOn();
+    const to = swap ? null : useLot ? lot.poseFor(c.id) : mediaEl;
+    const back = en ? en.flyOut(to) : wait(reduce ? 0 : 380);
     await Promise.all([back, wait(reduce ? 0 : 420)]);
+    if (lot) lot.hide(c.id, false);
     if (mediaEl) mediaEl.classList.remove('is-flying');
     detail.classList.remove('is-open', 'is-closing', 'is-entering');
     detail.setAttribute('aria-hidden', 'true');
@@ -183,6 +195,8 @@
     };
     const render = () => {
       shown();
+      const pageGrid = grids.find(g => !g.dataset.limit);
+      if (lot && pageGrid) lot.setCars(pageGrid._list);
       grids.forEach(g => {
         g.innerHTML = g._list.length ? g._list.map(card).join('') : '<p class="empty">No cars match that right now. Call or text ' + PHONE + ' to ask what\'s coming in.</p>';
         window.EEV && window.EEV.observe(g);
@@ -222,13 +236,37 @@
       });
       addEventListener('popstate', () => enqueue(async () => {
         const id = decodeURIComponent(location.hash.slice(1)), c = cars.find(x => x.id === id);
-        if (c && (!current || current.id !== c.id)) await openDetail(c, cardFor(c));
+        if (c && (!current || current.id !== c.id)) await openDetail(c, lotOn() ? 'lot' : cardFor(c));
         else if (!c && current) await closeDetail();
       }));
+      // View switch: 3D parking lot (default) or the card list.
+      const lotEl = document.querySelector('[data-lot]'), listEl = document.querySelector('[data-list]'), toggle = document.querySelector('[data-viewmode]');
+      const bar = document.querySelector('.inv-tools'), barHome = bar && bar.parentNode, barNext = bar && bar.nextSibling;
+      let saved = null; try { saved = localStorage.getItem('eev-inv-view'); } catch (e) {}
+      const webgl = (() => { try { const t = document.createElement('canvas'); return !!(t.getContext('webgl2') || t.getContext('webgl')); } catch (e) { return false; } })();
+      viewMode = webgl && lotEl && saved !== 'list' ? 'lot' : 'list';
+      let listRendered = false;
+      async function applyView() {
+        const isLot = viewMode === 'lot';
+        if (lotEl) lotEl.hidden = !isLot;
+        if (listEl) { listEl.hidden = false; listEl.querySelector('.cars').hidden = isLot; listEl.style.paddingBottom = isLot ? '0' : ''; }
+        if (toggle) { toggle.textContent = isLot ? 'List view' : 'Lot view'; toggle.hidden = !webgl || !lotEl; }
+        if (bar) { if (isLot) lotEl.querySelector('[data-lot-hud]').appendChild(bar); else barHome.insertBefore(bar, barNext); }
+        if (isLot && !lot) {
+          try {
+            const m = await import(new URL('lot.js', SELF).href);
+            lot = m.mountLot(lotEl, { onSelect: c => { if (current || document.documentElement.classList.contains('detail-open')) return; history.pushState({ car: c.id }, '', '#' + encodeURIComponent(c.id)); lock(true); enqueue(() => openDetail(c, 'lot')); }, describe: lotLabel });
+            await lot.ready;
+            render();
+            setTimeout(() => engine().catch(() => {}), 400);   // warm up the detail model for the first click
+          } catch (e) { viewMode = 'list'; lotEl.hidden = true; listEl.hidden = false; }
+        } else if (isLot) { render(); lot.invalidate(); }
+        if (!isLot && !listRendered) { listRendered = true; makeRenders(cars); }
+      }
+      toggle && toggle.addEventListener('click', () => { viewMode = viewMode === 'lot' ? 'list' : 'lot'; try { localStorage.setItem('eev-inv-view', viewMode); } catch (e) {} scrollTo({ top: 0 }); applyView(); });
       render();
-      makeRenders(cars);
       const first = cars.find(x => x.id === decodeURIComponent(location.hash.slice(1)));
-      if (first) enqueue(() => openDetail(first, null));
+      applyView().then(() => { if (first) enqueue(() => openDetail(first, null)); });
     } else {
       render();
       document.addEventListener('click', e => { const b = e.target.closest('.car[data-id]'); if (b) location.href = 'inventory.html#' + encodeURIComponent(b.dataset.id); });

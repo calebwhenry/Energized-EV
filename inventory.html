@@ -27,11 +27,19 @@
 <section class="phead"><div class="wrap">
 <p class="label appear appear--soft" style="--d:.15s"><span class="dot"></span>Pre-owned Tesla</p>
 <h1 style="margin-top:22px"><span class="line"><span class="appear appear--mask" style="--d:.3s">Inventory</span></span></h1>
-<p class="appear appear--soft" style="--d:.55s">Model S and Model X from the vertical-screen years, gone over by the same techs who rebuild their batteries and drive units. Pick a car to see it in 3D.</p>
+<p class="appear appear--soft" style="--d:.55s">Model S and Model X from the vertical-screen years, gone over by the same techs who rebuild their batteries and drive units.</p>
 </div></section>
-<section style="padding-bottom:40px"><div class="wrap">
-<div data-sample-note></div>
-<div class="inv-bar"><div class="chips" role="group" aria-label="Filter" data-filters></div><label class="sort">Sort<select data-sort><option value="new">Newest listed</option><option value="price-asc">Price, low to high</option><option value="price-desc">Price, high to low</option><option value="miles">Lowest miles</option><option value="year">Newest year</option></select></label></div>
+<section class="lot" data-lot hidden aria-label="Inventory parking lot">
+  <div class="lot-sticky" data-lot-sticky>
+    <div class="lot-labels" data-lot-labels></div>
+    <div class="lot-hud" data-lot-hud></div>
+    <p class="lot-hint">Scroll to drive through the lot, click a car to see it</p>
+    <p class="lot-empty">No cars match that filter right now.</p>
+  </div>
+</section>
+<section data-list style="padding-bottom:40px"><div class="wrap">
+<div class="inv-tools"><div data-sample-note></div>
+<div class="inv-bar"><div class="chips" role="group" aria-label="Filter" data-filters></div><div class="inv-right"><label class="sort">Sort<select data-sort><option value="new">Newest listed</option><option value="price-asc">Price, low to high</option><option value="price-desc">Price, high to low</option><option value="miles">Lowest miles</option><option value="year">Newest year</option></select></label><button class="ghost view-toggle" type="button" data-viewmode hidden>List view</button></div></div></div>
 <div class="cars" data-inventory><p class="empty">Loading inventory…</p></div>
 </div></section>
 <section class="sec" style="padding-top:0"><div class="wrap"><div class="band reveal"><div><p class="label"><span class="dot"></span>Not sure what failed?</p><h2 style="margin-top:18px">Start with a diagnosis.</h2></div><div class="ctas" style="margin:0"><a class="btn btn-primary" href="book.html">Book service<span class="chip"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7h10M8 3l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></a><a class="btn btn-ghost" href="tel:+19517328697">Call (951) 732-8697</a></div></div></div></section></main>

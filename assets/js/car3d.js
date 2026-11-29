@@ -201,14 +201,18 @@ export function createCar3D() {
     const stageRect = () => rectOf(stageEl);
     if (!fromEl || reduce) { setAlive(1); rig.rotation.y = 0; attach(stageEl); return; }
     toFixed();
-    const a = rectOf(fromEl), t0 = performance.now();
+    // `fromEl` is a card element, or a pose from the parking lot: { rect, az, el }.
+    const pose = fromEl instanceof Element ? null : fromEl;
+    const a = pose ? (typeof pose.rect === 'function' ? pose.rect() : pose.rect) : rectOf(fromEl), t0 = performance.now();
+    const az0 = pose ? pose.az : CARD_AZ, el0 = pose ? pose.el : CARD_EL;
+    let daz = CARD_AZ - az0; daz = Math.atan2(Math.sin(daz), Math.cos(daz));
     for (;;) {
       const k = Math.min(1, (performance.now() - t0) / FLIGHT), e = ease(k), b = stageRect();
       const r = { x: lerp(a.x, b.x, e), y: lerp(a.y, b.y, e), w: lerp(a.w, b.w, e), h: lerp(a.h, b.h, e) };
       rig.rotation.y = -Math.PI * 2 * (1 - e);
       rig.position.y = Math.sin(Math.PI * e) * 0.1 * state.height;
-      setAlive(e);
-      place(r.w / r.h, CARD_AZ, lerp(CARD_EL, STAGE_EL, e), lerp(CARD_FILL, STAGE_FILL, e));
+      setAlive(pose ? lerp(0.45, 1, e) : e);
+      place(r.w / r.h, az0 + daz * e, lerp(el0, STAGE_EL, e), lerp(CARD_FILL, STAGE_FILL, e));
       draw(r);
       if (k >= 1) break;
       await frame();
@@ -228,14 +232,17 @@ export function createCar3D() {
     toFixed(); state.stage = null;
     if (!toEl || reduce) { rig.rotation.y = 0; canvas.remove(); return; }
     const t0 = performance.now();
-    let daz = CARD_AZ - az0; daz = Math.atan2(Math.sin(daz), Math.cos(daz));
+    const pose = toEl instanceof Element ? null : toEl;
+    const azEnd = pose ? pose.az : CARD_AZ, elEnd = pose ? pose.el : CARD_EL;
+    const target1 = () => pose ? (typeof pose.rect === 'function' ? pose.rect() : pose.rect) : rectOf(toEl);
+    let daz = azEnd - az0; daz = Math.atan2(Math.sin(daz), Math.cos(daz));
     for (;;) {
-      const k = Math.min(1, (performance.now() - t0) / FLIGHT), e = ease(k), b = rectOf(toEl);  // re-measured every frame
+      const k = Math.min(1, (performance.now() - t0) / FLIGHT), e = ease(k), b = target1();  // re-measured every frame
       const r = { x: lerp(from.x, b.x, e), y: lerp(from.y, b.y, e), w: lerp(from.w, b.w, e), h: lerp(from.h, b.h, e) };
       rig.rotation.y = lerp(yaw0, yawEnd, e);                        // reverse spin back into the card
       rig.position.y = Math.sin(Math.PI * e) * 0.1 * state.height;
-      setAlive(1 - e);
-      place(r.w / r.h, az0 + daz * e, lerp(el0, CARD_EL, e), lerp(fill0, CARD_FILL, e));
+      setAlive(pose ? lerp(1, 0.45, e) : 1 - e);
+      place(r.w / r.h, az0 + daz * e, lerp(el0, elEnd, e), lerp(fill0, CARD_FILL, e));
       draw(r);
       if (k >= 1) break;
       await frame();
