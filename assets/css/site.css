@@ -86,12 +86,12 @@ p{margin:0}
 .no-js .reveal{opacity:1;transform:none}
 
 /* hero */
-.hero{position:relative;min-height:640px;height:100vh;height:100svh;display:flex;flex-direction:column;justify-content:flex-end;isolation:isolate;overflow:hidden}
+.hero{position:relative;min-height:max(640px,100vh);min-height:max(640px,100svh);padding-top:120px;display:flex;flex-direction:column;justify-content:flex-end;isolation:isolate;overflow:hidden}
 .hero-media{position:absolute;inset:0;z-index:-2;background:#0b0d0f}
 .hero-media img{width:100%;height:100%;object-fit:cover;object-position:60% 70%;animation:settle 1.8s var(--ease) both}
 @keyframes settle{from{transform:scale(1.08);opacity:0}to{transform:scale(1);opacity:1}}
 .hero::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(6,7,8,.94) 0%,rgba(6,7,8,.72) 42%,rgba(6,7,8,.18) 80%,rgba(6,7,8,.1) 100%),linear-gradient(0deg,#060708 0%,rgba(6,7,8,0) 32%),linear-gradient(180deg,rgba(6,7,8,.6) 0%,rgba(6,7,8,0) 18%)}
-.hero-inner{display:grid;grid-template-columns:minmax(0,1fr) 320px;align-items:end;gap:40px;padding-bottom:clamp(48px,8vh,88px)}
+.hero-inner{display:grid;grid-template-columns:minmax(0,1fr) 300px;align-items:end;gap:40px;padding-bottom:clamp(48px,8vh,88px)}
 .hero h1{font-size:clamp(52px,8.4vw,132px);line-height:.9;text-shadow:0 16px 38px rgba(0,0,0,.32)}
 .hero h1 .dim{color:rgb(var(--fg)/.5)}
 .hero .label{margin-bottom:26px}
@@ -276,7 +276,7 @@ footer{border-top:1px solid var(--line);padding-block:56px 40px;margin-top:clamp
 .grain{position:fixed;inset:0;z-index:100;pointer-events:none;opacity:.06;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
 
 /* responsive */
-@media (max-width:1100px){.navlinks a{padding:9px 12px}.navcta .tel{display:none}.hero-inner{grid-template-columns:minmax(0,1fr)}.rd-card{max-width:420px}}
+@media (max-width:1100px){.navlinks a{padding:9px 12px}.navcta .tel{display:none}.hero-inner{grid-template-columns:minmax(0,1fr)}.rd-card{display:none}}
 @media (max-width:960px){
   .navlinks,.navcta{display:none}.burger{display:block}
   .intro,.why,.contact,.svc{grid-template-columns:minmax(0,1fr)}
