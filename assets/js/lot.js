@@ -91,7 +91,7 @@ export function mountLot(section, { onSelect, describe }) {
       const m = o.material, n = m.name || '';
       const fx = MODEL.fixes && MODEL.fixes[n];
       if (fx) { Object.entries(fx).forEach(([k, v]) => { if (k === 'color') m.color.set(v); else m[k] = v; }); m.needsUpdate = true; }
-      if (/^glass/.test(n)) { m.opacity = 0.94; m.color.set('#06080a'); m.roughness = 0.04; m.metalness = 0; m.envMapIntensity = 0.5; m.map = null; m.needsUpdate = true; }
+      if (/^glass/.test(n)) { m.opacity = 0.94; m.color.set('#06080a'); m.roughness = 0.04; m.metalness = 0; m.envMapIntensity = 0.22; m.map = null; m.needsUpdate = true; }
       if (MODEL.paint.test(n)) o.userData.paint = true;
       if (MODEL.calipers.test(n)) o.userData.caliper = true;
     });
@@ -101,7 +101,7 @@ export function mountLot(section, { onSelect, describe }) {
   function makeCar(c) {
     const g = st.proto.clone(true);
     const p = String(c.paint || '').toLowerCase();
-    const paint = new THREE.MeshPhysicalMaterial({ color: /^#[0-9a-f]{6}$/i.test(c.paintHex || '') ? c.paintHex : '#9aa1a8', metalness: /pearl|white/.test(p) ? 0.08 : /solid/.test(p) ? 0 : 0.7, roughness: /pearl|white|solid/.test(p) ? 0.24 : 0.34, clearcoat: 1, clearcoatRoughness: 0.05 });
+    const paint = new THREE.MeshPhysicalMaterial({ color: /^#[0-9a-f]{6}$/i.test(c.paintHex || '') ? c.paintHex : '#9aa1a8', metalness: /pearl|white/.test(p) ? 0.08 : /solid/.test(p) ? 0 : 0.7, roughness: /pearl|white|solid/.test(p) ? 0.36 : 0.42, clearcoat: 0.6, clearcoatRoughness: 0.25, envMapIntensity: 0.8 });
     const cal = new THREE.MeshStandardMaterial({ color: /^P/i.test(c.trim || '') || String(c.calipers).toLowerCase() === 'red' ? '#b5121b' : '#4b4e53', roughness: 0.4 });
     g.traverse(o => { if (o.isMesh && o.userData.paint) o.material = paint; else if (o.isMesh && o.userData.caliper) o.material = cal; });
     const sh = new THREE.Mesh(new THREE.PlaneGeometry(st.size.x * 1.5, st.size.z * 1.25), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
@@ -215,9 +215,9 @@ export function mountLot(section, { onSelect, describe }) {
       v.set(o.root.position.x, st.size.y + 0.55 + o.lift * 0.32, o.root.position.z).project(camera);
       const behind = v.z > 1, x = (v.x + 1) / 2 * w, y = (1 - v.y) / 2 * h;
       const dist = camera.position.distanceTo(o.root.position);
-      const show = !behind && !o.hidden && x > -120 && x < w + 120 && y > 150 && dist < 26;
+      const show = !behind && !o.hidden && x > -120 && x < w + 120 && y > 150 && dist < 17;
       o.label.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) translate(-50%,-100%) scale(${Math.max(0.62, Math.min(1, 9 / dist)).toFixed(3)})`;
-      o.label.style.opacity = show ? String(Math.min(1, (26 - dist) / 6)) : '0';
+      o.label.style.opacity = show ? String(Math.min(1, (17 - dist) / 4)) : '0';
       o.label.style.pointerEvents = show ? 'auto' : 'none';
       o.label.style.zIndex = String(100 - Math.round(dist));
     });

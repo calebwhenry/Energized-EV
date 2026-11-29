@@ -387,7 +387,8 @@ html.detail-open,html.detail-open body{overflow:hidden;overscroll-behavior:none}
 .lot.is-empty .lot-empty{display:grid}
 .lot.is-loading .lot-canvas{cursor:progress}
 .inv-right{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.view-toggle{min-height:42px;padding:0 18px;border-radius:999px;font-size:14px}
+.view-toggle{min-height:42px;padding:0 18px;border-radius:999px;font-size:14px;background:rgba(14,17,19,.7);color:#fff;border:1px solid var(--line2);cursor:pointer}
+.view-toggle:hover{border-color:#fff}
 @media (max-width:640px){.lot-label{min-width:0;padding:8px 11px 10px}.lot-label b{font-size:17px}.ll-price{font-size:17px}.lot-hud{top:76px}.lot-hud .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.lot-hint{display:none}}
 
 /* cta band + footer */
