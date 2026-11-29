@@ -42,18 +42,11 @@ Per listing, `paintHex` sets the paint (finish inferred from the paint name), `c
 - The online booking calendar and customer accounts from the GoDaddy site are not carried over.
 
 ## Listing bot (Telegram proof of concept)
-The owner texts a Telegram bot about incoming cars in plain words; it replies with what it understood and **Publish / Cancel** buttons. Publishing puts the cars on the website (Supabase `cars` table, which the site reads live) and posts each one to the Facebook Page. Photos sent to the bot attach to the newest car. Later the same backend can sit behind Quo instead of Telegram.
+The owner texts a Telegram bot in plain English ("just got a 2017 X P100D black on white 37k FSD $41,900", "the red 85 sold", "drop the X to 39,900"). OpenAI works out what he means and the bot updates the website right away, then replies with what it did. Photos sent to the bot go on the newest car. Later the same backend can sit behind Quo instead of Telegram; Facebook posting comes later.
 
-Pieces:
-- `supabase/migrations/20261129_inventory.sql`: `cars` table (public can only read listed cars), `bot_drafts`, `car-photos` storage bucket.
-- `supabase/functions/telegram-bot/index.ts`: the bot (Claude reads the messages; deploy with JWT verification off, it checks Telegram's secret header itself).
-- `assets/js/config.js`: set `window.EEV_SUPABASE = { url, key }` (the publishable key) to make the site read the live table. Without it the site uses `data/inventory.json`.
+- Database: Supabase project `fdkympgphxqxunhxsrhe` (`supabase/migrations/20261129_inventory.sql`). The public can only read listed cars.
+- Bot: `supabase/functions/telegram-bot/index.ts`, deployed with JWT verification off (it checks Telegram's secret header itself).
+- Website: `assets/js/config.js` points at the project; until the first real car is listed the site keeps showing the samples from `data/inventory.json`.
 
-Setup:
-1. In Telegram, message **@BotFather**, send `/newbot`, and copy the bot token.
-2. In Supabase > Edge Functions > Secrets, add `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` (any long random string), `ANTHROPIC_API_KEY`, `SITE_URL`, and later `FB_PAGE_ID` / `FB_PAGE_TOKEN`.
-3. Point Telegram at the function (run once, filling in your values):
-   `curl "https://api.telegram.org/bot<TOKEN>/setWebhook?url=https://<project>.supabase.co/functions/v1/telegram-bot&secret_token=<WEBHOOK_SECRET>"`
-4. Send `/start` to the bot. It replies with your chat id; add it to the `ALLOWED_CHAT_IDS` secret. Only those chats can use the bot.
-
-Facebook: needs a Facebook Page, a Meta developer app with `pages_manage_posts`, and a long-lived Page access token. Until those are set, publishing skips Facebook and says so.
+Secrets (Supabase > Edge Functions > Secrets): `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `OPENAI_API_KEY`, `ALLOWED_CHAT_IDS`, optional `OPENAI_MODEL` (default gpt-4.1) and `SITE_URL`.
+Webhook (run once): `curl "https://api.telegram.org/bot<TOKEN>/setWebhook?url=https://fdkympgphxqxunhxsrhe.supabase.co/functions/v1/telegram-bot&secret_token=<WEBHOOK_SECRET>"`
