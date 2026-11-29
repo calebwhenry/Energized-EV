@@ -227,7 +227,8 @@ export function mountLot(section, { onSelect, describe }) {
       const behind = v.z > 1, x = (v.x + 1) / 2 * w, y = (1 - v.y) / 2 * h;
       const dist = camera.position.distanceTo(o.root.position);
       const show = !behind && !o.hidden && near.includes(o) && x > -120 && x < w + 120 && y > 150 && dist < 17;
-      o.label.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) translate(-50%,-100%) scale(${Math.max(0.62, Math.min(1, 9 / dist)).toFixed(3)})`;
+      const half = (o.lw || (o.lw = o.label.offsetWidth || 200)) / 2 + 8, lx = Math.min(w - half, Math.max(half, x));  // keep cards on screen
+      o.label.style.transform = `translate3d(${lx.toFixed(1)}px,${y.toFixed(1)}px,0) translate(-50%,-100%) scale(${Math.max(0.62, Math.min(1, 9 / dist)).toFixed(3)})`;
       o.label.style.opacity = show ? String(Math.min(1, (17 - dist) / 4)) : '0';
       o.label.style.pointerEvents = show ? 'auto' : 'none';
       o.label.style.zIndex = String(100 - Math.round(dist));
