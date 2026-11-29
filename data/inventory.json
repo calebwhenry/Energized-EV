@@ -1,0 +1,11 @@
+{
+  "updated": "2026-11-28",
+  "cars": [
+    {"id":"2015-model-s-p90d","sample":true,"status":"available","listed":"2026-11-26","year":2015,"model":"S","trim":"P90D","paint":"Pearl White","paintHex":"#e9e8e3","interior":"Black","miles":41200,"price":21900,"wheels":"21\" Arachnid","mcu":"MCU1","autopilot":"AP1","fsd":false,"fusc":true,"title":"Clean","notes":"Coolant delete installed, new tires at 38k.","photos":[]},
+    {"id":"2016-model-x-p90d","sample":true,"status":"available","listed":"2026-11-24","year":2016,"model":"X","trim":"P90D","paint":"Pearl White","paintHex":"#e9e8e3","interior":"White","miles":68900,"price":26500,"wheels":"22\" Turbine","mcu":"MCU2","autopilot":"AP1","fsd":false,"fusc":true,"title":"Clean","notes":"Seven seats, MCU2 upgrade done.","photos":[]},
+    {"id":"2016-model-s-90d","sample":true,"status":"pending","listed":"2026-11-20","year":2016,"model":"S","trim":"90D","paint":"Midnight Silver","paintHex":"#43474d","interior":"Tan","miles":58300,"price":19500,"wheels":"19\" Slipstream","mcu":"MCU1","autopilot":"AP1","fsd":false,"fusc":true,"title":"Clean","notes":"Next Gen seats, premium audio.","photos":[]},
+    {"id":"2014-model-s-85","sample":true,"status":"available","listed":"2026-11-18","year":2014,"model":"S","trim":"85","paint":"Red Multi-Coat","paintHex":"#9a1018","interior":"Black","miles":88100,"price":13900,"wheels":"19\" Cyclone","mcu":"MCU2","autopilot":"None","fsd":false,"fusc":true,"title":"Clean","notes":"Drive unit rebuilt in-house, MCU2 upgraded.","photos":[]},
+    {"id":"2018-model-s-100d","sample":true,"status":"available","listed":"2026-11-15","year":2018,"model":"S","trim":"100D","paint":"Deep Blue","paintHex":"#1d376b","interior":"Black","miles":52600,"price":25900,"wheels":"19\" Slipstream","mcu":"MCU2","autopilot":"AP2.5","fsd":true,"fusc":false,"title":"Clean","notes":"One owner, FSD purchased.","photos":[]},
+    {"id":"2018-model-x-100d","sample":true,"status":"sold","listed":"2026-11-10","year":2018,"model":"X","trim":"100D","paint":"Silver","paintHex":"#a6aaaf","interior":"Black","miles":61200,"price":31900,"wheels":"20\" Slipstream","mcu":"MCU2","autopilot":"AP2.5","fsd":true,"fusc":false,"title":"Clean","notes":"Six seats, tow package.","photos":[]}
+  ]
+}
