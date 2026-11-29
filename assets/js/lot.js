@@ -43,7 +43,7 @@ export function mountLot(section, { onSelect, describe }) {
   const asphalt = tex(1024, 1024, (x, w, h) => {
     x.fillStyle = '#3c3f42'; x.fillRect(0, 0, w, h);
     for (let i = 0; i < 60000; i++) { const v = 44 + Math.random() * 34 | 0; x.fillStyle = `rgba(${v},${v + 2},${v + 4},.55)`; x.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
-    x.strokeStyle = 'rgba(20,20,20,.35)'; x.lineWidth = 2;
+    x.strokeStyle = 'rgba(30,30,30,.18)'; x.lineWidth = 1.5;
     for (let i = 0; i < 14; i++) { x.beginPath(); let px = Math.random() * w, py = Math.random() * h; x.moveTo(px, py); for (let j = 0; j < 8; j++) { px += (Math.random() - .5) * 90; py += (Math.random() - .5) * 90; x.lineTo(px, py); } x.stroke(); }
   }, 10, 6);
   const wallTex = tex(1024, 512, (x, w, h) => {
@@ -64,7 +64,7 @@ export function mountLot(section, { onSelect, describe }) {
   const signTex = tex(1024, 256, (x, w, h) => { x.fillStyle = '#0b0d0f'; x.fillRect(0, 0, w, h); x.fillStyle = '#38d6ff'; x.fillRect(0, h - 10, w, 10); x.fillStyle = '#ffffff'; x.font = '700 150px "Barlow Condensed", Arial Narrow, sans-serif'; x.textBaseline = 'middle'; x.fillText('ENERGIZED-EV', 40, h / 2 - 4); });
   signTex.wrapS = signTex.wrapT = THREE.ClampToEdgeWrapping; signTex.repeat.set(1, 1);
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.1), new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.6 }));
-  sign.position.set(-2.2, 3.4, WALL_Z + 0.02); world.add(sign);
+  sign.position.set(-1.2, 2.7, WALL_Z + 0.02); world.add(sign);
   const fixtures = new THREE.Group(); world.add(fixtures);
 
   function layoutGround(n) {
@@ -140,14 +140,14 @@ export function mountLot(section, { onSelect, describe }) {
   }
   function placeCamera() {
     const x = st.z;
-    if (portrait()) { camera.position.set(x + 2.4, 1.9, 7.6); look.set(x - 0.2, 0.85, WALL_Z + 2.6); }
-    else { camera.position.set(x + 5.2, 1.75, 7.2); look.set(x - 0.9, 0.95, WALL_Z + 2.4); }
+    if (portrait()) { camera.position.set(x + 3.6, 2.2, 10.2); look.set(x - 0.4, 0.8, WALL_Z + 2.4); }
+    else { camera.position.set(x + 7.4, 2.0, 10.6); look.set(x - 1.4, 0.75, WALL_Z + 2.2); }
     camera.lookAt(look);
   }
   function resize() {
     const w = sticky.clientWidth, h = sticky.clientHeight; if (!w || !h) return;
     renderer.setSize(w, h, false); camera.aspect = w / h;
-    camera.fov = portrait() ? 46 : 34; camera.updateProjectionMatrix(); invalidate();
+    camera.fov = portrait() ? 44 : 30; camera.updateProjectionMatrix(); invalidate();
   }
   new ResizeObserver(resize).observe(sticky);
   addEventListener('scroll', () => { st.target = scrollTarget(); invalidate(); }, { passive: true });
