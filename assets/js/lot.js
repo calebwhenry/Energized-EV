@@ -64,7 +64,7 @@ export function mountLot(section, { onSelect, describe }) {
         // Diagonal bay dividers between slots.
         const m = new THREE.Mesh(new THREE.PlaneGeometry(0.09, 5.2), lineMat);
         m.rotation.x = -Math.PI / 2; m.rotation.z = side * Math.PI / 4;
-        m.position.set(side * ROW_X, 0.01, -(i * SPACING) + SPACING / 2); L.add(m);
+        m.position.set(side * rowX(), 0.01, -(i * SPACING) + SPACING / 2); L.add(m);
       });
     }
     for (let i = -1; i <= rows * 1.6; i++) {
@@ -110,7 +110,10 @@ export function mountLot(section, { onSelect, describe }) {
   }
 
   /* ---------- layout ---------- */
+  const portrait = () => camera.aspect < 0.8;
+  const rowX = () => (portrait() ? 2.75 : ROW_X);
   function setCars(list) {
+    st.list = list;
     st.cars.forEach(o => { scene.remove(o.root); scene.remove(o.pool); o.label.remove(); });
     pick.clear(); st.cars = []; st.hover = null;
     labelsEl.innerHTML = '';
@@ -118,7 +121,7 @@ export function mountLot(section, { onSelect, describe }) {
       const side = i % 2 === 0 ? -1 : 1, slot = Math.floor(i / 2);
       const root = new THREE.Group();
       const car = makeCar(c); root.add(car);
-      root.position.set(side * ROW_X, 0, -slot * SPACING);
+      root.position.set(side * rowX(), 0, -slot * SPACING);
       root.rotation.y = side < 0 ? Math.PI / 4 : -Math.PI / 4;   // backed in, nose angled toward the lane and the camera
       scene.add(root);
       const pool = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
@@ -152,14 +155,20 @@ export function mountLot(section, { onSelect, describe }) {
     return lerp(st.start, st.end, p);
   }
   function placeCamera() {
-    const wide = camera.aspect > 1;
-    camera.position.set(0, wide ? 2.7 : 3.3, st.z);
-    camera.lookAt(0, wide ? 0.75 : 0.5, st.z - 12);
+    if (portrait()) {                         // phones: higher and further back so both rows fit
+      camera.position.set(0, 6.2, st.z + 3.5);
+      camera.lookAt(0, 0, st.z - 5);
+      return;
+    }
+    camera.position.set(0, 2.7, st.z);
+    camera.lookAt(0, 0.75, st.z - 12);
   }
   function resize() {
     const w = sticky.clientWidth, h = sticky.clientHeight; if (!w || !h) return;
+    const was = portrait();
     renderer.setSize(w, h, false); camera.aspect = w / h;
-    camera.fov = w / h < 0.8 ? 52 : FOV; camera.updateProjectionMatrix(); invalidate();
+    camera.fov = portrait() ? 50 : FOV; camera.updateProjectionMatrix();
+    if (was !== portrait() && st.list) setCars(st.list); else invalidate();
   }
   new ResizeObserver(resize).observe(sticky);
   addEventListener('scroll', () => { st.target = scrollTarget(); invalidate(); }, { passive: true });

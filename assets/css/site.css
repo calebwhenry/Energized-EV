@@ -389,7 +389,7 @@ html.detail-open,html.detail-open body{overflow:hidden;overscroll-behavior:none}
 .inv-right{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .view-toggle{min-height:42px;padding:0 18px;border-radius:999px;font-size:14px;background:rgba(14,17,19,.7);color:#fff;border:1px solid var(--line2);cursor:pointer}
 .view-toggle:hover{border-color:#fff}
-@media (max-width:640px){.lot-label{min-width:0;padding:8px 11px 10px}.lot-label b{font-size:17px}.ll-price{font-size:17px}.lot-hud{top:76px}.lot-hud .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.lot-hint{display:none}}
+@media (max-width:640px){.lot-label{min-width:0;padding:8px 11px 10px}.lot-label b{font-size:17px}.ll-price{font-size:17px}.lot-hud{top:76px}.lot-hud .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.lot-hud .chips button{white-space:nowrap;flex:none}.lot-hud .notice{font-size:12px;padding:8px 12px}.lot-hint{display:none}}
 
 /* cta band + footer */
 .band{border-radius:32px;padding:clamp(36px,6vw,80px);background:radial-gradient(700px circle at 85% 0%,rgba(56,214,255,.14),transparent 60%),var(--surface);border:1px solid var(--line);display:flex;justify-content:space-between;align-items:flex-end;gap:32px;flex-wrap:wrap}
