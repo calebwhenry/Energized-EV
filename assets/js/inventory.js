@@ -226,6 +226,8 @@
     }).catch(() => {}));
 
     if (isPage) {
+      // Back/forward between a car and the lot must not let the browser jump the page.
+      try { history.scrollRestoration = 'manual'; } catch (e) {}
       buildDetail();
       document.addEventListener('click', e => {
         const b = e.target.closest('.car[data-id]'); if (!b || current || document.documentElement.classList.contains('detail-open')) return;

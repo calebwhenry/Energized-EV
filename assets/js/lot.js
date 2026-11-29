@@ -211,11 +211,13 @@ export function mountLot(section, { onSelect, describe }) {
     renderer.render(scene, camera);
     // Stats float above each car.
     const w = renderer.domElement.clientWidth, h = renderer.domElement.clientHeight;
+    // Only the nearest few cars carry a label, so the lot never fills with overlapping cards.
+    const near = st.cars.filter(o => !o.hidden && o.root.position.z < st.z + 1).sort((a, b) => camera.position.distanceTo(a.root.position) - camera.position.distanceTo(b.root.position)).slice(0, 4);
     st.cars.forEach(o => {
       v.set(o.root.position.x, st.size.y + 0.55 + o.lift * 0.32, o.root.position.z).project(camera);
       const behind = v.z > 1, x = (v.x + 1) / 2 * w, y = (1 - v.y) / 2 * h;
       const dist = camera.position.distanceTo(o.root.position);
-      const show = !behind && !o.hidden && x > -120 && x < w + 120 && y > 150 && dist < 17;
+      const show = !behind && !o.hidden && near.includes(o) && x > -120 && x < w + 120 && y > 150 && dist < 17;
       o.label.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) translate(-50%,-100%) scale(${Math.max(0.62, Math.min(1, 9 / dist)).toFixed(3)})`;
       o.label.style.opacity = show ? String(Math.min(1, (17 - dist) / 4)) : '0';
       o.label.style.pointerEvents = show ? 'auto' : 'none';
