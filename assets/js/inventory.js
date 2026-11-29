@@ -22,7 +22,7 @@
       const t = document.createElement('canvas');
       if (!(t.getContext('webgl2') || t.getContext('webgl'))) return Promise.reject(new Error('no webgl'));
     } catch (e) { return Promise.reject(e); }
-    return import(new URL('car3d.js', SELF).href).then(m => { const e = m.createCar3D(); window.EEV3D = e; return e.ready.then(() => e); });
+    return import(new URL('car3d.js', SELF).href).then(m => { const e = m.createCar3D(); return e.ready.then(() => e); });
   })());
 
   /* ---------- cards ---------- */
