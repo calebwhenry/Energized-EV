@@ -8,6 +8,8 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { MODEL } from './car3d.js';
 
 const CYAN = new THREE.Color('#38d6ff');
+// Premultiplied additive blending so glow adds light without blacking out the page behind the canvas.
+const ADD = { transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor };
 const ease = k => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
 
 export function mountHero(host, { modelUrl, onReady } = {}) {
@@ -44,8 +46,8 @@ export function mountHero(host, { modelUrl, onReady } = {}) {
         float rings = smoothstep(0.96, 1.0, abs(sin((vW.z - uTime * 0.25) * 9.0))) * 0.25;
         float edge = exp(-abs(vW.z - uScan) * 9.0);
         float a = (fr * 0.55 + lines + rings + 0.03) * 0.42 + edge * 0.5;
-        gl_FragColor = vec4(uColor * a * uFade, 1.0); }`,
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide
+        vec3 c = uColor * a * uFade; gl_FragColor = vec4(c, max(c.r, max(c.g, c.b))); }`,
+    ...ADD
   });
   const beam = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
     uniforms: { uColor: { value: CYAN }, uFade: { value: 1 } },
@@ -54,8 +56,8 @@ export function mountHero(host, { modelUrl, onReady } = {}) {
       void main(){ float ex = min(vUv.x, 1.0 - vUv.x), ey = min(vUv.y, 1.0 - vUv.y);
         float a = 0.05 + smoothstep(0.03, 0.0, ex) * 0.6 + smoothstep(0.03, 0.0, ey) * 0.6;
         a *= smoothstep(0.0, 0.25, vUv.y) * 0.7 + 0.3;
-        gl_FragColor = vec4(uColor * a * uFade, 1.0); }`,
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide
+        vec3 c = uColor * a * uFade; gl_FragColor = vec4(c, max(c.r, max(c.g, c.b))); }`,
+    ...ADD
   }));
   beam.renderOrder = 5;
 
