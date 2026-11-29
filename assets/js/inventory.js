@@ -130,6 +130,7 @@
     try { en = await engine(); if (!useLot) await rendering; } catch (e) { en = null; }
     if (mediaEl) fromBtn.classList.remove('is-loading');
     if (useLot) document.querySelector('[data-lot]').classList.remove('is-loading');
+    if (en && useLot && fromBtn === 'lot') await lot.pullOut(c.id);            // drive out of the bay first, in the lot
     fillPanel(c, en && en.credit);
     const fb = detail.querySelector('[data-fallback]');
     fb.hidden = !!en; fb.innerHTML = en ? '' : (mediaEl ? mediaEl.innerHTML : '');
@@ -140,7 +141,6 @@
     const stage = detail.querySelector('[data-stage]');
     if (en) {
       if (mediaEl) mediaEl.classList.add('is-flying');
-      if (useLot && fromBtn === 'lot') await lot.pullOut(c.id);                  // drive out of the bay first
       const from = useLot ? (fromBtn === 'lot' ? lot.poseFor(c.id) : null) : mediaEl;
       if (useLot) lot.hide(c.id, true);
       const flight = en.flyIn(c, from, stage);
