@@ -127,7 +127,7 @@
     document.body.appendChild(detail);
     startViewer(detail.querySelector('[data-viewer]'), MODELS.X);
     detail.addEventListener('click', e => {
-      if (e.target.closest('[data-close]')) { history.length > 1 && location.hash ? history.back() : closeDetail(); return; }
+      if (e.target.closest('[data-close]')) { if (history.state && history.state.car) history.back(); else { history.replaceState(null, '', location.pathname + location.search); closeDetail(); } return; }
       const v = e.target.closest('[data-view]'), s = e.target.closest('[data-spin]');
       if ((v || s) && V.api) {
         spinToken++;
