@@ -233,6 +233,7 @@ export function mountLot(section, { onSelect, describe }) {
   function poseFor(id) {
     const o = st.cars.find(x => x.c.id === id); if (!o) return null;
     return {
+      v: PULL_V,
       rect: () => { const r = cv.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; },
       cam: () => {
         o.car.updateMatrixWorld(true);
@@ -243,24 +244,25 @@ export function mountLot(section, { onSelect, describe }) {
   }
   // Drive the car straight out of its bay (in the lot itself, so the car in front still hides it correctly)
   // until it's clear of its neighbours; the flight takes over from there. parkIn() is the reverse.
-  const PULL = 3.7;
-  const ease = k => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
-  function drive(id, from, to, ms) {
+  // Out: starts from rest and is still moving at full speed when the flight takes over (which keeps the
+  // momentum). In: arrives at full speed from the flight and brakes to a stop in the bay.
+  const PULL = 3.7, PULL_MS = 700, PULL_V = PULL * Math.PI / 2 / (PULL_MS / 1000);   // m/s at the hand-off
+  function drive(id, curve) {
     const o = st.cars.find(x => x.c.id === id); if (!o) return Promise.resolve();
-    if (reduce) { o.pull = to; invalidate(); return Promise.resolve(); }
+    if (reduce) { o.pull = curve(1); invalidate(); return Promise.resolve(); }
     return new Promise(res => {
       const t0 = performance.now();
       const step = () => {
-        const k = Math.min(1, (performance.now() - t0) / ms);
-        o.pull = lerp(from, to, ease(k));
+        const k = Math.min(1, (performance.now() - t0) / PULL_MS);
+        o.pull = curve(k);
         o.car.position.z = o.pull; placeCamera(); renderer.render(scene, camera);
         if (k < 1) requestAnimationFrame(step); else { invalidate(); res(); }
       };
       requestAnimationFrame(step);
     });
   }
-  const pullOut = id => drive(id, 0, PULL, 650);
-  const parkIn = id => drive(id, PULL, 0, 750);
+  const pullOut = id => drive(id, k => PULL * (1 - Math.cos(k * Math.PI / 2)));
+  const parkIn = id => drive(id, k => PULL * (1 - Math.sin(k * Math.PI / 2)));
   function setPull(id, v) { const o = st.cars.find(x => x.c.id === id); if (o) { o.pull = v; o.car.position.z = v; } }
   function hide(id, on) {
     const o = st.cars.find(x => x.c.id === id); if (!o) return;

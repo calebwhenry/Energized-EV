@@ -190,13 +190,16 @@ export function createCar3D() {
       const k = Math.min(1, (performance.now() - t0) / FLIGHT), e = ease(k), b = rectOf(stageEl);
       const r = { x: lerp(a.x, b.x, e), y: lerp(a.y, b.y, e), w: lerp(a.w, b.w, e), h: lerp(a.h, b.h, e) };
       rig.rotation.y = -Math.PI * 2 * (1 - e);
+      // Carry the pull-out's momentum: the car keeps rolling forward and eases off as the flight takes over.
+      const ts = (performance.now() - t0) / 1000;
+      rig.position.z = (pose.v || 0) * DRIFT * (1 - Math.exp(-ts / DRIFT)) * (1 - e);
       setAlive(lerp(LOT_ALIVE, 1, e));
       blendCamera(A, frameFor(b.w / b.h, CARD_AZ, STAGE_EL, STAGE_FILL), e, r.w / r.h);
       draw(r);
       if (k >= 1) break;
       await frame();
     }
-    rig.rotation.y = 0;
+    rig.rotation.y = 0; rig.position.z = 0;
     attach(stageEl);
   }
   // From the driver's seat straight back to the parking spot in one motion: the camera rises out through
@@ -216,12 +219,14 @@ export function createCar3D() {
       camera.fov = lerp(f0, B.fov, e); camera.aspect = r.w / r.h; camera.updateProjectionMatrix();
       camera.lookAt(tl);
       rig.rotation.y = lerp(yaw0, yawEnd, ease(Math.max(0, (k - 0.25) / 0.75)));   // spin starts once we're clear of the cabin
+      const left = Math.max(0, DUR - (performance.now() - t0)) / 1000;
+      rig.position.z = (pose.v || 0) * DRIFT * (1 - Math.exp(-left / DRIFT)) * e;      // arrive rolling, like the normal return
       setAlive(lerp(1, LOT_ALIVE, e));
       draw(r);
       if (k >= 1) break;
       await frame();
     }
-    rig.rotation.y = 0;
+    rig.rotation.y = 0; rig.position.z = 0;
     canvas.remove();
   }
   async function flyCamOut(pose) {
@@ -234,13 +239,15 @@ export function createCar3D() {
       const k = Math.min(1, (performance.now() - t0) / FLIGHT), e = ease(k), b = pose.rect();
       const r = { x: lerp(from.x, b.x, e), y: lerp(from.y, b.y, e), w: lerp(from.w, b.w, e), h: lerp(from.h, b.h, e) };
       rig.rotation.y = lerp(yaw0, yawEnd, e);
+      const left = Math.max(0, FLIGHT - (performance.now() - t0)) / 1000;            // seconds until the hand-off
+      rig.position.z = (pose.v || 0) * DRIFT * (1 - Math.exp(-left / DRIFT)) * e;    // roll in toward the bay at full speed
       setAlive(lerp(1, LOT_ALIVE, e));
       blendCamera(A, pose.cam(), e, r.w / r.h);
       draw(r);
       if (k >= 1) break;
       await frame();
     }
-    rig.rotation.y = 0;
+    rig.rotation.y = 0; rig.position.z = 0;
     canvas.remove();
   }
 
@@ -283,7 +290,7 @@ export function createCar3D() {
 
   // One shared curve for size and spin: the car starts turning gently, speeds up as it grows,
   // and both settle together as it lands. Out is the exact reverse, spinning the other way.
-  const FLIGHT = 1900;
+  const FLIGHT = 1900, DRIFT = 0.26;   // DRIFT: how long (s) the pull-out momentum takes to fade
   async function flyIn(c, fromEl, stageEl) {
     await state.ready;
     dress(c);
