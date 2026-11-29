@@ -27,6 +27,11 @@ To go live, replace the file (or point `DATA_URL` in `inventory.js` at an API re
 
 Cars without photos show a paint-coloured side profile. Sold cars are hidden from the home page preview.
 
+## 3D cars
+Each listing is shown on a 3D model embedded from Sketchfab (`MODELS` in `assets/js/inventory.js`) and recoloured per car through the Sketchfab Viewer API: `paintHex` sets the body paint, `calipers` (or a `P` trim) sets caliper colour, `interior` or `interiorHex` sets the seats. Card images are rendered from the same model when the page loads, and selecting a car flies it into the detail view and spins it.
+
+The current model is a placeholder Model X used for every car (Model S listings say so on screen). It can't be downloaded, so it stays a Sketchfab embed with their small logo. Once licensed Model S and Model X files are bought, either put their Sketchfab IDs in `MODELS` (and update the material names in `applyCar`) or switch the viewer to a self-hosted GLB with Three.js.
+
 ## Notes
 - Photos load from the current GoDaddy image CDN (`img1.wsimg.com`). Download them into `assets/img/` before cancelling the GoDaddy site.
 - Contact and booking forms open the visitor's email app addressed to steve@energized-ev.com (no backend yet).
