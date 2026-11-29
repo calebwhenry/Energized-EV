@@ -317,8 +317,9 @@ html.detail-open,html.detail-open body{overflow:hidden;overscroll-behavior:none}
 
 /* home hero: live 3D scan */
 .hero3d{position:relative;height:100vh;height:100svh;min-height:640px;overflow:hidden;isolation:isolate;background:#060708;display:flex;flex-direction:column;justify-content:flex-end}
-.h-glow{position:absolute;inset:0;z-index:-3;background:radial-gradient(60% 50% at 50% 38%,rgba(120,140,160,.16),transparent 70%),radial-gradient(40% 18% at 50% 74%,rgba(56,214,255,.10),transparent 70%),linear-gradient(180deg,#0b0d10 0%,#060708 62%)}
-.h-glow::after{content:"";position:absolute;left:0;right:0;top:73%;height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.12) 20%,rgba(255,255,255,.12) 80%,transparent)}
+.h-glow{position:absolute;inset:0;z-index:-3;background:radial-gradient(60% 50% at 50% 34%,rgba(120,140,160,.16),transparent 70%),linear-gradient(180deg,#0b0d10 0%,#060708 70%)}
+.h-glow::before{content:"";position:absolute;left:15%;right:15%;top:var(--floor,60%);height:22%;transform:translateY(-50%);background:radial-gradient(closest-side,rgba(56,214,255,.11),transparent)}
+.h-glow::after{content:"";position:absolute;left:0;right:0;top:var(--floor,60%);height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.12) 20%,rgba(255,255,255,.12) 80%,transparent)}
 .h-word{position:absolute;left:0;right:0;top:15%;z-index:-2;margin:0;text-align:center;font:700 clamp(96px,21vw,360px)/.8 var(--display);letter-spacing:-.02em;white-space:nowrap;pointer-events:none;user-select:none}
 .h-word span{background:linear-gradient(180deg,rgba(255,255,255,.11) 0%,rgba(255,255,255,.02) 85%);-webkit-background-clip:text;background-clip:text;color:transparent;display:inline-block;animation:in-soft 1.6s var(--ease) .15s both}
 .h-stage{position:absolute;inset:0;z-index:-1}

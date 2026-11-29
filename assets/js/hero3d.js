@@ -135,10 +135,13 @@ export function mountHero(host, { modelUrl, onReady } = {}) {
     const az = AZ + (st.sx - 0.5) * (reduce ? 0 : 0.22), el = EL + (0.5 - st.sy) * (reduce ? 0 : 0.08);
     const v = THREE.MathUtils.degToRad(camera.fov), hf = 2 * Math.atan(Math.tan(v / 2) * camera.aspect);
     const wide = camera.aspect > 1;
-    const fit = Math.max((st.len * (wide ? 0.82 : 0.62)) / Math.tan(hf / 2), (st.h * 2.6) / Math.tan(v / 2));
+    const fit = Math.max((st.len * (wide ? 0.74 : 0.6)) / Math.tan(hf / 2), (st.h * 2.6) / Math.tan(v / 2));
     const t = new THREE.Vector3(0, st.h * (wide ? 0.12 : 0.05), 0);   // aim low so the car sits above the headline
     camera.position.set(Math.sin(az) * Math.cos(el) * fit, t.y + Math.sin(el) * fit, Math.cos(az) * Math.cos(el) * fit);
     camera.lookAt(t);
+    // Tell the page where the car's tyres meet the floor so the CSS floor line and glow sit under it.
+    const g = new THREE.Vector3(0, 0, 0).project(camera), pct = ((1 - g.y) / 2) * 100;
+    if (Math.abs(pct - (st.floor || 0)) > 0.2) { st.floor = pct; zone.style.setProperty('--floor', pct.toFixed(2) + '%'); }
   }
 
   function loop() {
