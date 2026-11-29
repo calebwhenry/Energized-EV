@@ -91,7 +91,7 @@ export function mountLot(section, { onSelect, describe }) {
       const m = o.material, n = m.name || '';
       const fx = MODEL.fixes && MODEL.fixes[n];
       if (fx) { Object.entries(fx).forEach(([k, v]) => { if (k === 'color') m.color.set(v); else m[k] = v; }); m.needsUpdate = true; }
-      if (/^glass/.test(n)) { m.transparent = false; m.opacity = 1; m.color.set('#07090b'); m.roughness = 0.06; m.metalness = 0.2; m.envMapIntensity = 0.5; m.map = null; m.alphaMap = null; m.needsUpdate = true; }  // exterior-only model: tinted, opaque glass
+      if (/^glass/.test(n)) { m.transparent = false; m.opacity = 1; m.color.set('#07090b'); m.roughness = 0.06; m.metalness = 0.2; m.envMapIntensity = 0.5; m.depthWrite = true; m.map = null; m.alphaMap = null; m.needsUpdate = true; }  // exterior-only model: tinted, opaque glass
       if (MODEL.paint.test(n)) o.userData.paint = true;
       if (MODEL.calipers.test(n)) o.userData.caliper = true;
     });
