@@ -489,6 +489,9 @@ export function createCar3D() {
     const ctl = new OrbitControls(camera, canvas);
     ctl.enableDamping = true; ctl.dampingFactor = 0.08; ctl.enablePan = false; ctl.zoomSpeed = 0.8;
     ctl.addEventListener('start', () => { if (!state.busy) state.tween = null; });
+    // Zoom (wheel/pinch) moves the camera inside the event handler, so the loop's update() sees no change;
+    // the 'change' event catches every camera move, whatever caused it.
+    ctl.addEventListener('change', () => { state.dirty = true; });
     state.controls = ctl;
     exteriorControls(dist);
     ctl.update();
